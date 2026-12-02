@@ -1,0 +1,247 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import {
+  CalendarHeart,
+  CircleCheck,
+  Heart,
+  PartyPopper,
+  Receipt,
+  TriangleAlert,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { daysUntil } from '../lib/dates'
+import type { WeddingContext } from './WeddingLayout'
+
+function formatLongDate(d: string) {
+  return new Date(`${d}T00:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+function formatMoney(amount: number, currency: string) {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(amount)
+}
+
+type Totals = {
+  cost: number
+  coupleShare: number
+  covered: number
+  paidByCouple: number
+  paidByThirdParty: number
+  pendingCouple: number
+  pendingThirdParty: number
+}
+
+export default function Dashboard() {
+  const { wedding } = useOutletContext<WeddingContext>()
+  const [totals, setTotals] = useState<Totals | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    async function load() {
+      const { data, error } = await supabase
+        .from('item_totals')
+        .select('total, couple_share, covered, paid_by_couple, paid_by_third_party')
+        .eq('wedding_id', wedding.id)
+
+      if (error) {
+        setError(error.message)
+        return
+      }
+
+      const sums = (data ?? []).reduce<Totals>(
+        (acc, row) => {
+          const coupleShare = row.couple_share ?? 0
+          const covered = row.covered ?? 0
+          const paidByCouple = row.paid_by_couple ?? 0
+          const paidByThirdParty = row.paid_by_third_party ?? 0
+          return {
+            cost: acc.cost + (row.total ?? 0),
+            coupleShare: acc.coupleShare + coupleShare,
+            covered: acc.covered + covered,
+            paidByCouple: acc.paidByCouple + paidByCouple,
+            paidByThirdParty: acc.paidByThirdParty + paidByThirdParty,
+            // Pendiente se suma gasto por gasto: si un gasto quedó sobrepagado,
+            // ese sobrante no debe tapar lo que falta pagar de otro gasto.
+            pendingCouple: acc.pendingCouple + Math.max(coupleShare - paidByCouple, 0),
+            pendingThirdParty: acc.pendingThirdParty + Math.max(covered - paidByThirdParty, 0),
+          }
+        },
+        { cost: 0, coupleShare: 0, covered: 0, paidByCouple: 0, paidByThirdParty: 0, pendingCouple: 0, pendingThirdParty: 0 },
+      )
+      setTotals(sums)
+    }
+    load()
+  }, [wedding.id])
+
+  if (error) return <p className="error">{error}</p>
+  if (!totals) return <p className="page-loading">Calculando...</p>
+
+  const currency = wedding.currency
+  const money = (n: number) => formatMoney(n, currency)
+  const budget = wedding.total_budget ?? 0
+  const margin = budget - totals.coupleShare
+  const overBudget = margin < 0
+  const days = wedding.event_date ? daysUntil(wedding.event_date) : null
+
+  return (
+    <div className="dash">
+      {days !== null && wedding.event_date && (
+        <section className="countdown">
+          <div className="icon-bubble icon-gold">
+            {days > 0 ? <CalendarHeart size={22} /> : <PartyPopper size={22} />}
+          </div>
+          <div>
+            <p className="countdown-title">
+              {days > 1 && `Faltan ${days} días`}
+              {days === 1 && '¡Mañana es el gran día!'}
+              {days === 0 && '¡Hoy es el gran día!'}
+              {days < 0 && '¡Felicidades!'}
+            </p>
+            <p className="countdown-sub">
+              {formatLongDate(wedding.event_date)}
+              {wedding.guest_estimate ? ` · ${wedding.guest_estimate} invitados estimados` : ''}
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="card">
+        <header className="card-head">
+          <div className="icon-bubble icon-gold">
+            <Wallet size={20} />
+          </div>
+          <div>
+            <h3>Presupuesto de la pareja</h3>
+            <p className="card-caption">Lo que planearon gastar de su bolsa</p>
+          </div>
+          <strong className="card-figure">{money(budget)}</strong>
+        </header>
+        <Meter value={totals.coupleShare} max={budget} tone={overBudget ? 'danger' : 'couple'} />
+        <div className="card-foot">
+          <span>
+            Les toca <strong>{money(totals.coupleShare)}</strong>
+            {budget > 0 && ` (${Math.round((totals.coupleShare / budget) * 100)}%)`}
+          </span>
+          <span className={`status ${overBudget ? 'status-danger' : 'status-ok'}`}>
+            {overBudget ? <TriangleAlert size={16} /> : <CircleCheck size={16} />}
+            {overBudget ? `Se pasan por ${money(-margin)}` : `Margen: ${money(margin)}`}
+          </span>
+        </div>
+      </section>
+
+      <div className="dash-row">
+        <PayerCard
+          icon={<Heart size={20} />}
+          tone="couple"
+          title="La pareja"
+          caption="Su parte de los gastos"
+          pending={totals.pendingCouple}
+          paid={totals.paidByCouple}
+          share={totals.coupleShare}
+          money={money}
+        />
+        <PayerCard
+          icon={<Users size={20} />}
+          tone="third"
+          title="Terceros"
+          caption="Lo que prometieron padrinos y familia"
+          pending={totals.pendingThirdParty}
+          paid={totals.paidByThirdParty}
+          share={totals.covered}
+          money={money}
+        />
+      </div>
+
+      <section className="card">
+        <header className="card-head">
+          <div className="icon-bubble icon-neutral">
+            <Receipt size={20} />
+          </div>
+          <div>
+            <h3>Costo total de la boda</h3>
+            <p className="card-caption">Todos los gastos, sin importar quién los paga</p>
+          </div>
+          <strong className="card-figure">{money(totals.cost)}</strong>
+        </header>
+        {totals.cost > 0 && (
+          <>
+            <div className="split-bar" role="img" aria-label="Reparto del costo total entre pareja y terceros">
+              {totals.coupleShare > 0 && (
+                <div
+                  className="split-couple"
+                  style={{ flexGrow: totals.coupleShare }}
+                  title={`Pareja: ${money(totals.coupleShare)}`}
+                />
+              )}
+              {totals.covered > 0 && (
+                <div
+                  className="split-third"
+                  style={{ flexGrow: totals.covered }}
+                  title={`Terceros: ${money(totals.covered)}`}
+                />
+              )}
+            </div>
+            <div className="legend">
+              <span>
+                <i className="swatch swatch-couple" /> Pareja <strong>{money(totals.coupleShare)}</strong>
+              </span>
+              <span>
+                <i className="swatch swatch-third" /> Terceros <strong>{money(totals.covered)}</strong>
+              </span>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function Meter({ value, max, tone }: { value: number; max: number; tone: 'couple' | 'third' | 'danger' }) {
+  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0
+  return (
+    <div className="progress">
+      <div className={`progress-fill fill-${tone}`} style={{ width: `${pct}%` }} />
+    </div>
+  )
+}
+
+function PayerCard(props: {
+  icon: ReactNode
+  tone: 'couple' | 'third'
+  title: string
+  caption: string
+  pending: number
+  paid: number
+  share: number
+  money: (n: number) => string
+}) {
+  const { icon, tone, title, caption, pending, paid, share, money } = props
+  return (
+    <section className="card">
+      <header className="card-head">
+        <div className={`icon-bubble icon-${tone}`}>{icon}</div>
+        <div>
+          <h3>{title}</h3>
+          <p className="card-caption">{caption}</p>
+        </div>
+      </header>
+      <div>
+        <span className="card-label">Pendiente</span>
+        <strong className="card-big">{money(pending)}</strong>
+      </div>
+      <Meter value={paid} max={share} tone={tone} />
+      <div className="card-foot">
+        <span>
+          Pagado <strong>{money(paid)}</strong> de {money(share)}
+        </span>
+        {share > 0 && pending === 0 && (
+          <span className="status status-ok">
+            <CircleCheck size={16} /> Al corriente
+          </span>
+        )}
+      </div>
+    </section>
+  )
+}

@@ -1,18 +1,35 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
+  --text: #6e5d53;
+  --text-h: #2b1d17;
+  --bg: #fffaf4;
+  --border: #ecdfd3;
+  --code-bg: #f6ece2;
+  --accent: #c24e36;
+  --on-accent: #fff;
+  --accent-bg: rgba(194, 78, 54, 0.1);
+  --accent-border: rgba(194, 78, 54, 0.5);
+  --gold: #b7862b;
+  --input-bg: #fff;
+  --input-border: #d6c3b3;
+  --focus-ring: rgba(194, 78, 54, 0.28);
+  --social-bg: rgba(244, 236, 226, 0.5);
+  --success: #4a7c3a;
+  --success-bg: rgba(74, 124, 58, 0.12);
+  --warning: #a8670f;
+  --warning-bg: rgba(183, 134, 43, 0.16);
+  --danger: #b42318;
+  --danger-bg: rgba(180, 35, 24, 0.1);
+  --gold-bg: rgba(183, 134, 43, 0.14);
+  /* Quién paga: pareja vs terceros (validado para daltonismo) */
+  --couple: #c24e36;
+  --couple-bg: rgba(194, 78, 54, 0.1);
+  --third: #2b6cb0;
+  --third-bg: rgba(43, 108, 176, 0.1);
   --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+    rgba(43, 29, 23, 0.08) 0 10px 15px -3px, rgba(43, 29, 23, 0.04) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'DM Sans Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Fraunces Variable', Georgia, serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
@@ -32,15 +49,31 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
+    --text: #bba99c;
+    --text-h: #f8efe7;
+    --bg: #1c1512;
+    --border: #3a2e28;
+    --code-bg: #2a211c;
+    --accent: #f08a6c;
+    --on-accent: #1c1512;
+    --accent-bg: rgba(240, 138, 108, 0.15);
+    --accent-border: rgba(240, 138, 108, 0.5);
+    --gold: #e3b860;
+    --input-bg: #2a211c;
+    --input-border: #54433a;
+    --focus-ring: rgba(240, 138, 108, 0.35);
+    --social-bg: rgba(58, 46, 40, 0.5);
+    --success: #9bcf86;
+    --success-bg: rgba(155, 207, 134, 0.15);
+    --warning: #e8b45a;
+    --warning-bg: rgba(232, 180, 90, 0.15);
+    --danger: #f28b82;
+    --danger-bg: rgba(242, 139, 130, 0.15);
+    --gold-bg: rgba(227, 184, 96, 0.14);
+    --couple: #e07a5f;
+    --couple-bg: rgba(224, 122, 95, 0.15);
+    --third: #4b9be0;
+    --third-bg: rgba(75, 155, 224, 0.15);
     --shadow:
       rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
   }
@@ -54,8 +87,7 @@
   width: 1126px;
   max-width: 100%;
   margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
+  text-align: left;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -67,7 +99,8 @@ body {
 }
 
 h1,
-h2 {
+h2,
+h3 {
   font-family: var(--heading);
   font-weight: 500;
   color: var(--text-h);
@@ -75,7 +108,7 @@ h2 {
 
 h1 {
   font-size: 56px;
-  letter-spacing: -1.68px;
+  letter-spacing: -1px;
   margin: 32px 0;
   @media (max-width: 1024px) {
     font-size: 36px;
