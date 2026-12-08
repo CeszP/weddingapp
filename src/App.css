@@ -11,9 +11,32 @@
   gap: 12px;
 }
 
-.auth-page form {
+.auth-page form,
+.auth-page .auth-box {
   width: 100%;
   max-width: 360px;
+}
+
+.auth-page .auth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-page h1 {
+  margin-bottom: 8px;
+}
+
+.auth-hint {
+  margin: 0;
+  color: var(--text);
+}
+
+/* "¿Olvidaste tu contraseña?" pegado a la derecha, bajo el campo de contraseña */
+.auth-page .forgot-link {
+  align-self: flex-end;
+  margin-top: -4px;
+  font-size: 14px;
 }
 
 label {
