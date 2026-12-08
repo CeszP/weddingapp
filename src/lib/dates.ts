@@ -6,6 +6,10 @@ export function liquidationDate(settleDays: number | null, eventDate: string | n
   return d.toISOString().slice(0, 10)
 }
 
+export function formatLongDate(d: string) {
+  return new Date(`${d}T00:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 export function formatDate(d: string) {
   return new Date(`${d}T00:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 }

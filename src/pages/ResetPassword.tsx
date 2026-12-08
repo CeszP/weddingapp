@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../lib/AuthContext'
+import { useAuth } from '../lib/useAuth'
 import { translateAuthError } from '../lib/authErrors'
 
 // Destino del link "Elegir nueva contraseña" del correo. El link ya inicia sesión,

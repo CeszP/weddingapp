@@ -6,11 +6,13 @@ type Props = {
   open: boolean
   onClose: () => void
   title: string
+  subtitle?: string
   children: ReactNode
 }
 
 // Modal basado en <dialog> nativo: Esc cierra, el foco queda dentro, clic en el fondo cierra.
-export default function Modal({ open, onClose, title, children }: Props) {
+// El foco inicial va al campo con data-autofocus o, si no hay, al primer campo.
+export default function Modal({ open, onClose, title, subtitle, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -18,7 +20,10 @@ export default function Modal({ open, onClose, title, children }: Props) {
     if (!dialog) return
     if (open && !dialog.open) {
       dialog.showModal()
-      dialog.querySelector<HTMLElement>('.modal-body input, .modal-body select')?.focus()
+      const first =
+        dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+        dialog.querySelector<HTMLElement>('.modal-body input, .modal-body select')
+      first?.focus()
     }
     if (!open && dialog.open) dialog.close()
   }, [open])
@@ -34,7 +39,10 @@ export default function Modal({ open, onClose, title, children }: Props) {
     >
       <div className="modal-panel">
         <header className="modal-head">
-          <h3>{title}</h3>
+          <div>
+            <h3>{title}</h3>
+            {subtitle && <p className="modal-sub">{subtitle}</p>}
+          </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
             <X size={20} />
           </button>

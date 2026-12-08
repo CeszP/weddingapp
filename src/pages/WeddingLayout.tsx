@@ -6,22 +6,30 @@ import type { Database } from '../lib/database.types'
 
 type Wedding = Database['public']['Tables']['weddings']['Row']
 
-export type WeddingContext = { wedding: Wedding; reloadWedding: () => Promise<void> }
+export type WeddingContext = { wedding: Wedding }
 
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
   const [wedding, setWedding] = useState<Wedding | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function loadWedding() {
-    if (!weddingId) return
-    const { data, error } = await supabase.from('weddings').select('*').eq('id', weddingId).single()
-    if (error) setError(error.message)
-    else setWedding(data)
-  }
-
   useEffect(() => {
-    loadWedding()
+    if (!weddingId) return
+    // Si cambian de boda antes de que llegue la respuesta, se ignora la anterior
+    let cancelled = false
+    supabase
+      .from('weddings')
+      .select('*')
+      .eq('id', weddingId)
+      .single()
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) setError(error.message)
+        else setWedding(data)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [weddingId])
 
   if (error) return <p className="error">{error}</p>
@@ -29,7 +37,7 @@ export default function WeddingLayout() {
 
   return (
     <div className="wedding-layout">
-      <header>
+      <header className="app-header">
         <div className="top-bar">
           <Link to="/weddings" className="back-link">
             ← Tus bodas
@@ -46,8 +54,8 @@ export default function WeddingLayout() {
         </nav>
       </header>
 
-      <main>
-        <Outlet context={{ wedding, reloadWedding: loadWedding } satisfies WeddingContext} />
+      <main className="app-main">
+        <Outlet context={{ wedding } satisfies WeddingContext} />
       </main>
     </div>
   )

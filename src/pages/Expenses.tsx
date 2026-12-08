@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
-import { Plus, Receipt } from 'lucide-react'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { ChevronDown, CircleCheck, Clock, Pencil, Plus, Receipt, Trash2, TriangleAlert } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { formatDate, liquidationDate } from '../lib/dates'
+import { formatDate, liquidationDate, todayISO } from '../lib/dates'
+import { formatMoney } from '../lib/money'
 import Modal from '../components/Modal'
+import ConfirmDialog from '../components/ConfirmDialog'
 import type { Database } from '../lib/database.types'
 import type { WeddingContext } from './WeddingLayout'
 
@@ -12,9 +14,6 @@ type BudgetItem = Database['public']['Tables']['budget_items']['Row']
 type Payment = Database['public']['Tables']['payments']['Row']
 type ItemTotal = Database['public']['Views']['item_totals']['Row']
 
-function formatMoney(amount: number | null, currency: string) {
-  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(amount ?? 0)
-}
 
 
 function isOverdue(dueDate: string | null) {
@@ -22,14 +21,31 @@ function isOverdue(dueDate: string | null) {
   return new Date(`${dueDate}T00:00:00`) < new Date(new Date().toDateString())
 }
 
-const kindLabels: Record<string, string> = {
-  apartado: 'Apartado',
-  abono: 'Abono',
-  liquidacion: 'Liquidación',
+function PaymentStatus({ payment: p }: { payment: Payment }) {
+  if (p.paid_on)
+    return (
+      <span className="badge badge-paid">
+        <CircleCheck size={13} /> Pagado {formatDate(p.paid_on)}
+      </span>
+    )
+  if (p.due_date && isOverdue(p.due_date))
+    return (
+      <span className="badge badge-overdue">
+        <TriangleAlert size={13} /> Vencido {formatDate(p.due_date)}
+      </span>
+    )
+  return (
+    <span className="badge badge-pending">
+      <Clock size={13} /> {p.due_date ? `Vence ${formatDate(p.due_date)}` : 'Pendiente'}
+    </span>
+  )
 }
 
-function kindLabel(kind: string) {
-  return kindLabels[kind] ?? kind
+// Renglón de contexto de la tarjeta: cómo se cobra el gasto
+function pricingSummary(item: BudgetItem, guests: number | null) {
+  if (item.pricing_model === 'per_guest') return `Por invitado × ${guests ?? 0}`
+  if (item.pricing_model === 'open') return 'Acumulativo'
+  return 'Monto fijo'
 }
 
 function responsibleLabel(item: BudgetItem, totals: ItemTotal | undefined) {
@@ -49,6 +65,7 @@ function responsibleBadgeClass(item: BudgetItem, totals: ItemTotal | undefined) 
 }
 
 type PaymentInput = {
+  status: 'paid' | 'pending'
   kind: string
   amount: string
   payer_type: 'couple' | 'third_party'
@@ -60,6 +77,7 @@ type PaymentInput = {
 
 function paymentToInput(p: Payment): PaymentInput {
   return {
+    status: p.paid_on ? 'paid' : 'pending',
     kind: p.kind,
     amount: p.amount.toString(),
     payer_type: p.payer_type === 'third_party' ? 'third_party' : 'couple',
@@ -67,6 +85,34 @@ function paymentToInput(p: Payment): PaymentInput {
     paid_on: p.paid_on ?? '',
     paid_by: p.paid_by ?? '',
     method: p.method ?? '',
+  }
+}
+
+// Lo más común al registrar: "acabo de dar un abono"
+function newPaymentInput(): PaymentInput {
+  return {
+    status: 'paid',
+    kind: 'abono',
+    amount: '',
+    payer_type: 'couple',
+    due_date: '',
+    paid_on: todayISO(),
+    paid_by: '',
+    method: '',
+  }
+}
+
+function paymentInputToRow(v: PaymentInput) {
+  const paid = v.status === 'paid'
+  return {
+    kind: v.kind,
+    amount: Number(v.amount),
+    payer_type: v.payer_type,
+    // Si ya se pagó se conserva la fecha de vencimiento que tenía (historial)
+    due_date: v.due_date || null,
+    paid_on: paid ? v.paid_on || todayISO() : null,
+    paid_by: v.payer_type === 'third_party' ? v.paid_by || null : null,
+    method: v.method || null,
   }
 }
 
@@ -80,20 +126,6 @@ const pricingLabels: Record<PricingModel, string> = {
   fixed: 'Monto fijo',
   per_guest: 'Por invitado',
   open: 'Acumulativo',
-}
-
-function defaultAddPayment(totals: ItemTotal | undefined, hasLiquidacion: boolean, suggestedDue: string): PaymentInput {
-  const remaining = Math.max((totals?.total ?? 0) - (totals?.paid ?? 0), 0)
-  const kind = suggestedDue && !hasLiquidacion ? 'liquidacion' : 'abono'
-  return {
-    kind,
-    amount: kind === 'liquidacion' ? String(remaining) : '',
-    payer_type: 'couple',
-    due_date: kind === 'liquidacion' ? suggestedDue : '',
-    paid_on: '',
-    paid_by: '',
-    method: '',
-  }
 }
 
 function suggestedLiquidationDate(item: BudgetItem, eventDate: string | null) {
@@ -254,62 +286,96 @@ function ItemFields({
   )
 }
 
+type Balance = Record<'couple' | 'third_party', number>
+
+// Lo que le falta pagar a cada parte. Al editar un pago ya pagado, su monto se devuelve
+// al saldo (si no, "lo que falta" saldría de menos). Acumulativo: no hay saldo.
+function balanceFor(item: BudgetItem, totals: ItemTotal | undefined, editing: Payment | undefined): Balance | null {
+  if (item.pricing_model === 'open' || !totals) return null
+  const balance: Balance = {
+    couple: (totals.couple_share ?? 0) - (totals.paid_by_couple ?? 0),
+    third_party: (totals.covered ?? 0) - (totals.paid_by_third_party ?? 0),
+  }
+  if (editing?.paid_on) balance[editing.payer_type === 'third_party' ? 'third_party' : 'couple'] += editing.amount
+  return balance
+}
+
 function PaymentFields({
   value,
   onChange,
-  suggestedDue,
-  totals,
-  cumulative,
+  balance,
+  currency,
 }: {
   value: PaymentInput
   onChange: (v: PaymentInput) => void
-  suggestedDue: string
-  totals: ItemTotal | undefined
-  cumulative: boolean // gasto acumulativo: no hay tipos ni liquidación, cada pago es una compra más
+  balance: Balance | null
+  currency: string
 }) {
+  const set = (patch: Partial<PaymentInput>) => onChange({ ...value, ...patch })
+  const paid = value.status === 'paid'
+  const remaining = balance ? Math.max(balance[value.payer_type], 0) : 0
+
   return (
-    <>
-      {!cumulative && (
+    <div className="form-grid">
+      <div className="segmented span-2" role="group" aria-label="Estado del pago">
+        <button
+          type="button"
+          className={paid ? 'active' : ''}
+          aria-pressed={paid}
+          onClick={() => set({ status: 'paid', paid_on: value.paid_on || todayISO() })}
+        >
+          Ya se pagó
+        </button>
+        <button
+          type="button"
+          className={paid ? '' : 'active'}
+          aria-pressed={!paid}
+          onClick={() => set({ status: 'pending' })}
+        >
+          Está pendiente
+        </button>
+      </div>
+
+      {/* El atajo va en el renglón de la etiqueta: aparecer/desaparecer no mueve el formulario */}
+      <div className="amount-field">
+        <div className="field-head">
+          <label htmlFor="payment-amount">Monto</label>
+          {remaining > 0 && Number(value.amount) !== remaining && (
+            <button type="button" className="link fill-remaining" onClick={() => set({ amount: String(remaining) })}>
+              Usar lo que falta ({formatMoney(remaining, currency)})
+            </button>
+          )}
+        </div>
+        <input
+          id="payment-amount"
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          data-autofocus
+          value={value.amount}
+          onChange={(e) => set({ amount: e.target.value })}
+        />
+      </div>
+
+      {paid ? (
         <label>
-          Tipo
-          <select
-            value={value.kind}
-            onChange={(e) => {
-              const kind = e.target.value
-              const remaining = Math.max((totals?.total ?? 0) - (totals?.paid ?? 0), 0)
-              onChange({
-                ...value,
-                kind,
-                amount: kind === 'liquidacion' ? String(remaining) : value.amount,
-                due_date: kind === 'liquidacion' ? suggestedDue : value.due_date,
-              })
-            }}
-          >
-            <option value="apartado">Apartado</option>
-            <option value="abono">Abono</option>
-            <option value="liquidacion">Liquidación</option>
-          </select>
+          Fecha de pago
+          <input type="date" required value={value.paid_on} onChange={(e) => set({ paid_on: e.target.value })} />
+        </label>
+      ) : (
+        <label>
+          Vence el
+          <input type="date" value={value.due_date} onChange={(e) => set({ due_date: e.target.value })} />
         </label>
       )}
       <label>
-        Monto
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          required
-          readOnly={value.kind === 'liquidacion'}
-          value={value.amount}
-          onChange={(e) => onChange({ ...value, amount: e.target.value })}
-        />
-      </label>
-      <label>
-        ¿Quién paga?
+        {paid ? '¿Quién pagó?' : '¿Quién paga?'}
         <select
           value={value.payer_type}
           onChange={(e) => {
             const payer_type = e.target.value as 'couple' | 'third_party'
-            onChange({ ...value, payer_type, paid_by: payer_type === 'couple' ? '' : value.paid_by })
+            set({ payer_type, paid_by: payer_type === 'couple' ? '' : value.paid_by })
           }}
         >
           <option value="couple">La pareja</option>
@@ -319,29 +385,44 @@ function PaymentFields({
       {value.payer_type === 'third_party' && (
         <label>
           ¿Quién?
-          <input
-            value={value.paid_by}
-            onChange={(e) => onChange({ ...value, paid_by: e.target.value })}
-            placeholder="Mamá, padrinos..."
-          />
+          <input value={value.paid_by} onChange={(e) => set({ paid_by: e.target.value })} placeholder="Mamá, padrinos..." />
         </label>
       )}
-      {value.kind !== 'liquidacion' && (
-        <label>
-          Vence (si aún no se paga)
-          <input type="date" value={value.due_date} onChange={(e) => onChange({ ...value, due_date: e.target.value })} />
-        </label>
-      )}
-      <label>
-        Pagado el (si ya se pagó)
-        <input type="date" value={value.paid_on} onChange={(e) => onChange({ ...value, paid_on: e.target.value })} />
-      </label>
       <label>
         Método
-        <input value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value })} />
+        <input
+          value={value.method}
+          onChange={(e) => set({ method: e.target.value })}
+          placeholder="Opcional: efectivo, transferencia..."
+        />
       </label>
-    </>
+    </div>
   )
+}
+
+type ExpensesData =
+  | { error: string }
+  | { items: BudgetItem[]; totals: Record<string, ItemTotal>; payments: Record<string, Payment[]> }
+
+async function fetchExpenses(weddingId: string): Promise<ExpensesData> {
+  const [itemsRes, totalsRes, paymentsRes] = await Promise.all([
+    supabase.from('budget_items').select('*').eq('wedding_id', weddingId).order('concept'),
+    supabase.from('item_totals').select('*').eq('wedding_id', weddingId),
+    supabase.from('payments').select('*').eq('wedding_id', weddingId).order('due_date'),
+  ])
+  const error = itemsRes.error ?? totalsRes.error ?? paymentsRes.error
+  if (error) return { error: error.message }
+
+  const payments: Record<string, Payment[]> = {}
+  for (const p of paymentsRes.data ?? []) {
+    payments[p.item_id] ??= []
+    payments[p.item_id].push(p)
+  }
+  return {
+    items: itemsRes.data ?? [],
+    totals: Object.fromEntries((totalsRes.data ?? []).map((t) => [t.id as string, t])),
+    payments,
+  }
 }
 
 export default function Expenses() {
@@ -352,12 +433,19 @@ export default function Expenses() {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState<ItemInput>(emptyItemInput)
-  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null)
-  const [editPaymentValue, setEditPaymentValue] = useState<PaymentInput | null>(null)
-  const [addPayment, setAddPayment] = useState<PaymentInput>(defaultAddPayment(undefined, false, ''))
+  // Modal de pago: paymentId null = registrar uno nuevo
+  const [paymentDialog, setPaymentDialog] = useState<{ item: BudgetItem; paymentId: string | null } | null>(null)
+  const [paymentValue, setPaymentValue] = useState<PaymentInput>(newPaymentInput())
+  const [savingPayment, setSavingPayment] = useState(false)
+  const [deleting, setDeleting] = useState<{ item: BudgetItem; payment: Payment } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // ?gasto=<id> (desde Vencimientos o el tablero): abrir ese gasto y llevar la vista hasta él
+  const [searchParams, setSearchParams] = useSearchParams()
+  const focusId = searchParams.get('gasto')
+  const [highlightId, setHighlightId] = useState<string | null>(null)
 
-  const [showCreate, setShowCreate] = useState(false)
+  // ?nuevo=1 (desde el tablero vacío): abrir directo el formulario de nuevo gasto
+  const [showCreate, setShowCreate] = useState(() => searchParams.get('nuevo') === '1')
   const [newItem, setNewItem] = useState<ItemInput>(emptyItemInput)
   const [anticipoAmount, setAnticipoAmount] = useState('')
   const [anticipoPaidOn, setAnticipoPaidOn] = useState('')
@@ -365,43 +453,52 @@ export default function Expenses() {
   const [anticipoPayerType, setAnticipoPayerType] = useState<'couple' | 'third_party'>('couple')
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
+  const grandTotal = items.reduce((sum, i) => sum + (totalsByItem[i.id]?.total ?? 0), 0)
+
+  const applyData = useCallback((data: ExpensesData) => {
+    if ('error' in data) return setError(data.error)
+    setItems(data.items)
+    setTotalsByItem(data.totals)
+    setPaymentsByItem(data.payments)
+    setLoaded(true)
+  }, [])
+
+  // Recarga después de guardar o borrar algo
   async function loadAll() {
-    const [{ data: itemsData, error: itemsError }, { data: totalsData, error: totalsError }] =
-      await Promise.all([
-        supabase
-          .from('budget_items')
-          .select('*')
-          .eq('wedding_id', wedding.id)
-          .order('concept'),
-        supabase.from('item_totals').select('*').eq('wedding_id', wedding.id),
-      ])
-
-    if (itemsError) return setError(itemsError.message)
-    if (totalsError) return setError(totalsError.message)
-
-    setItems(itemsData ?? [])
-    setTotalsByItem(Object.fromEntries((totalsData ?? []).map((t) => [t.id as string, t])))
-
-    const { data: paymentsData, error: paymentsError } = await supabase
-      .from('payments')
-      .select('*')
-      .eq('wedding_id', wedding.id)
-      .order('due_date')
-
-    if (paymentsError) return setError(paymentsError.message)
-
-    const grouped: Record<string, Payment[]> = {}
-    for (const p of paymentsData ?? []) {
-      grouped[p.item_id] ??= []
-      grouped[p.item_id].push(p)
-    }
-    setPaymentsByItem(grouped)
+    applyData(await fetchExpenses(wedding.id))
   }
 
   useEffect(() => {
-    loadAll()
-  }, [wedding.id])
+    // Si cambian de boda antes de que llegue la respuesta, se ignora la anterior
+    let cancelled = false
+    fetchExpenses(wedding.id).then((data) => {
+      if (!cancelled) applyData(data)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [wedding.id, applyData])
+
+  // Los parámetros ya cumplieron su función: se limpian para que recargar no reabra nada
+  useEffect(() => {
+    if (searchParams.get('nuevo') === '1') setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  // En cuanto carga la lista, se abre el gasto pedido (ajuste durante el render, sin efecto)
+  if (focusId && highlightId !== focusId && items.some((i) => i.id === focusId)) {
+    setExpanded(focusId)
+    setHighlightId(focusId)
+  }
+
+  useEffect(() => {
+    if (!focusId || highlightId !== focusId) return
+    setSearchParams({}, { replace: true })
+    requestAnimationFrame(() =>
+      document.getElementById(`gasto-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    )
+  }, [focusId, highlightId, setSearchParams])
 
   function itemInputToRow(value: ItemInput) {
     return {
@@ -488,90 +585,74 @@ export default function Expenses() {
   }
 
   function toggleExpanded(item: BudgetItem) {
-    if (expanded === item.id) {
-      setExpanded(null)
-      return
-    }
-    setExpanded(item.id)
-    const payments = paymentsByItem[item.id] ?? []
-    const hasLiquidacion = payments.some((p) => p.kind === 'liquidacion')
-    const suggestedDue = suggestedLiquidationDate(item, wedding.event_date)
-    setAddPayment(defaultAddPayment(totalsByItem[item.id], hasLiquidacion, suggestedDue))
+    setExpanded(expanded === item.id ? null : item.id)
+    setHighlightId(null)
   }
 
-  async function handleAddPayment(itemId: string) {
+  function openAddPayment(item: BudgetItem) {
     setError(null)
-
-    const { error } = await supabase.from('payments').insert({
-      wedding_id: wedding.id,
-      item_id: itemId,
-      amount: Number(addPayment.amount),
-      kind: addPayment.kind,
-      due_date: addPayment.due_date || null,
-      paid_on: addPayment.paid_on || null,
-      paid_by: addPayment.payer_type === 'third_party' ? addPayment.paid_by || null : null,
-      payer_type: addPayment.payer_type,
-      method: addPayment.method || null,
-    })
-
-    if (error) {
-      setError(error.message)
-      return
-    }
-    await loadAll()
-    setAddPayment(defaultAddPayment(undefined, false, ''))
+    setPaymentValue(newPaymentInput())
+    setPaymentDialog({ item, paymentId: null })
   }
 
-  function startEditPayment(p: Payment) {
-    setEditingPaymentId(p.id)
-    setEditPaymentValue(paymentToInput(p))
-  }
-
-  async function handleSavePayment() {
-    if (!editingPaymentId || !editPaymentValue) return
+  function openEditPayment(item: BudgetItem, p: Payment) {
     setError(null)
+    setPaymentValue(paymentToInput(p))
+    setPaymentDialog({ item, paymentId: p.id })
+  }
 
-    const { error } = await supabase
-      .from('payments')
-      .update({
-        kind: editPaymentValue.kind,
-        amount: Number(editPaymentValue.amount),
-        payer_type: editPaymentValue.payer_type,
-        due_date: editPaymentValue.due_date || null,
-        paid_on: editPaymentValue.paid_on || null,
-        paid_by: editPaymentValue.payer_type === 'third_party' ? editPaymentValue.paid_by || null : null,
-        method: editPaymentValue.method || null,
-      })
-      .eq('id', editingPaymentId)
+  async function handleSavePayment(e: FormEvent) {
+    e.preventDefault()
+    if (!paymentDialog) return
+    setError(null)
+    setSavingPayment(true)
 
+    const row = paymentInputToRow(paymentValue)
+    const { error } = paymentDialog.paymentId
+      ? await supabase.from('payments').update(row).eq('id', paymentDialog.paymentId)
+      : await supabase
+          .from('payments')
+          .insert({ ...row, wedding_id: wedding.id, item_id: paymentDialog.item.id })
+
+    setSavingPayment(false)
     if (error) setError(error.message)
     else {
-      setEditingPaymentId(null)
-      setEditPaymentValue(null)
+      setPaymentDialog(null)
       await loadAll()
     }
   }
 
-  async function handleDeletePayment(id: string) {
-    if (!confirm('¿Borrar este pago? No se puede deshacer.')) return
+  function askDeletePayment(item: BudgetItem, p: Payment) {
     setError(null)
+    setDeleting({ item, payment: p })
+  }
 
-    const { error } = await supabase.from('payments').delete().eq('id', id)
+  async function handleDeletePayment() {
+    if (!deleting) return
+    setSavingPayment(true)
+    const { error } = await supabase.from('payments').delete().eq('id', deleting.payment.id)
+    setSavingPayment(false)
     if (error) setError(error.message)
-    else await loadAll()
+    else {
+      setDeleting(null)
+      await loadAll()
+    }
   }
 
   return (
     <div className="expenses-page">
-      <div className="page-head">
-        <h2>Gastos</h2>
-        {items.length > 0 && (
+      {items.length > 0 && (
+        <div className="page-head">
+          <p className="page-summary">
+            {items.length} {items.length === 1 ? 'gasto' : 'gastos'} · Total{' '}
+            <strong>{formatMoney(grandTotal, wedding.currency)}</strong>
+          </p>
           <button type="button" className="btn-icon" onClick={openCreate}>
             <Plus size={18} /> Nuevo gasto
           </button>
-        )}
-      </div>
-      {error && <p className="error">{error}</p>}
+        </div>
+      )}
+      {error && !showCreate && !editingId && !paymentDialog && !deleting && <p className="error">{error}</p>}
 
       <ul className="expense-list">
         {items.map((item) => {
@@ -587,18 +668,33 @@ export default function Expenses() {
           // Acumulativo: la barra se mide contra el estimado; sin estimado no hay barra
           const target = cumulative ? estimate : total
           const pct = target > 0 ? Math.min((paid / target) * 100, 100) : 0
+          const remainingTotal = cumulative ? 0 : Math.max(total - paid, 0)
 
           return (
-            <li key={item.id} className="expense-item">
-              <button type="button" className="expense-card" onClick={() => toggleExpanded(item)}>
+            <li
+              key={item.id}
+              id={`gasto-${item.id}`}
+              className={`expense-item ${highlightId === item.id ? 'highlight' : ''}`}
+            >
+              <button
+                type="button"
+                className={`expense-card ${isOpen ? 'open' : ''}`}
+                aria-expanded={isOpen}
+                onClick={() => toggleExpanded(item)}
+              >
                 <div className="expense-card-top">
                   <div className="expense-card-heading">
                     <span className="expense-card-title">{item.concept}</span>
-                    {item.vendor && <span className="expense-card-vendor">{item.vendor}</span>}
+                    <span className="expense-card-meta">
+                      {[pricingSummary(item, wedding.guest_estimate), item.category, item.vendor]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
                   </div>
                   <span className={`badge ${responsibleBadgeClass(item, totals)}`}>
                     {responsibleLabel(item, totals)}
                   </span>
+                  <ChevronDown size={18} className="expense-chevron" aria-hidden />
                 </div>
                 {target > 0 && (
                   <div className="progress">
@@ -626,131 +722,84 @@ export default function Expenses() {
 
               {isOpen && (
                 <div className="expense-detail">
-                  <div className="mini-stats">
-                    <div className="mini-stat">
-                      <span>Modelo</span>
-                      <strong>
-                        {item.pricing_model === 'per_guest'
-                          ? `Por invitado × ${wedding.guest_estimate ?? 0}`
-                          : pricingLabels[toPricingModel(item.pricing_model)]}
-                      </strong>
+                  {/* Solo datos que no se ven ya en la tarjeta */}
+                  {(item.covered_by || suggestedDue || remainingTotal > 0) && (
+                    <div className="mini-stats">
+                      {remainingTotal > 0 && !cumulative && (
+                        <div className="mini-stat">
+                          <span>Falta pagar</span>
+                          <strong>{formatMoney(remainingTotal, wedding.currency)}</strong>
+                        </div>
+                      )}
+                      {item.covered_by && (
+                        <>
+                          <div className="mini-stat">
+                            <span>Cubre {item.covered_by}</span>
+                            <strong>{formatMoney(totals?.covered, wedding.currency)}</strong>
+                          </div>
+                          <div className="mini-stat">
+                            <span>Le toca a la pareja</span>
+                            <strong>{formatMoney(totals?.couple_share, wedding.currency)}</strong>
+                          </div>
+                        </>
+                      )}
+                      {suggestedDue && (
+                        <div className="mini-stat">
+                          <span>Liquidar antes del</span>
+                          <strong>{formatDate(suggestedDue)}</strong>
+                        </div>
+                      )}
                     </div>
-                    {estimate > 0 && (
-                      <div className="mini-stat">
-                        <span>Estimado</span>
-                        <strong>{formatMoney(estimate, wedding.currency)}</strong>
-                      </div>
-                    )}
-                    {item.covered_by && (
-                      <div className="mini-stat">
-                        <span>Cubre {item.covered_by}</span>
-                        <strong>{formatMoney(item.covered_amount, wedding.currency)}</strong>
-                      </div>
-                    )}
-                    <div className="mini-stat">
-                      <span>Le toca a la pareja</span>
-                      <strong>{formatMoney(totals?.couple_share, wedding.currency)}</strong>
-                    </div>
-                    {suggestedDue && (
-                      <div className="mini-stat">
-                        <span>Liquidar antes del</span>
-                        <strong>{formatDate(suggestedDue)}</strong>
-                      </div>
-                    )}
-                  </div>
+                  )}
 
-                  <button type="button" className="secondary" onClick={() => startEdit(item)}>
-                    Editar gasto inicial
-                  </button>
+                  <div className="payments-head">
+                    <h4>Pagos</h4>
+                    <div className="detail-actions">
+                      <button type="button" className="secondary btn-icon" onClick={() => startEdit(item)}>
+                        <Pencil size={16} /> Editar gasto
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => openAddPayment(item)}>
+                        <Plus size={18} /> Registrar pago
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="payments-list">
-                    {payments.map((p) =>
-                      editingPaymentId === p.id && editPaymentValue ? (
-                        <div key={p.id} className="payment-row payment-row-editing">
-                          <PaymentFields
-                            value={editPaymentValue}
-                            onChange={setEditPaymentValue}
-                            suggestedDue={suggestedDue}
-                            totals={totals}
-                            cumulative={cumulative}
-                          />
-                          <div className="edit-actions">
-                            <button type="button" onClick={handleSavePayment}>
-                              Guardar
-                            </button>
-                            <button
-                              type="button"
-                              className="link"
-                              onClick={() => {
-                                setEditingPaymentId(null)
-                                setEditPaymentValue(null)
-                              }}
-                            >
-                              Cancelar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div key={p.id} className="payment-row">
-                          <div className="payment-row-main">
-                            {!cumulative && <span className="badge badge-kind">{kindLabel(p.kind)}</span>}
-                            <span className="payment-amount">{formatMoney(p.amount, wedding.currency)}</span>
-                            <span className={`badge ${p.payer_type === 'third_party' ? 'badge-third-party' : 'badge-couple'}`}>
-                              {p.payer_type === 'third_party' ? p.paid_by || 'Tercero' : 'Pareja'}
-                            </span>
-                          </div>
-                          <div className="payment-row-meta">
-                            {p.paid_on ? (
-                              <span className="badge badge-paid">✓ Pagado {formatDate(p.paid_on)}</span>
-                            ) : p.due_date ? (
-                              <span className={`badge ${isOverdue(p.due_date) ? 'badge-overdue' : 'badge-pending'}`}>
-                                {isOverdue(p.due_date) ? '⚠ Vencido' : '⏳ Vence'} {formatDate(p.due_date)}
-                              </span>
-                            ) : (
-                              <span className="badge badge-pending">⏳ Pendiente</span>
-                            )}
-                            {p.method && <span>{p.method}</span>}
-                          </div>
-                          <div className="payment-row-actions">
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => startEditPayment(p)}
-                              aria-label="Editar pago"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => handleDeletePayment(p.id)}
-                              aria-label="Borrar pago"
-                            >
-                              Borrar
-                            </button>
-                          </div>
-                        </div>
-                      ),
-                    )}
-                    {payments.length === 0 && <p className="empty-hint">Sin pagos registrados.</p>}
+                    {/* Cada fila usa las columnas de la lista (subgrid): monto, quién, estado y método quedan alineados */}
+                    {payments.map((p) => (
+                      <div key={p.id} className="payment-row">
+                        <span className="payment-amount">{formatMoney(p.amount, wedding.currency)}</span>
+                        <span
+                          className={`badge payment-payer ${p.payer_type === 'third_party' ? 'badge-third-party' : 'badge-couple'}`}
+                        >
+                          {p.payer_type === 'third_party' ? p.paid_by || 'Tercero' : 'Pareja'}
+                        </span>
+                        <PaymentStatus payment={p} />
+                        <span className="payment-method">{p.method}</span>
+                        <span className="payment-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => openEditPayment(item, p)}
+                            aria-label="Editar pago"
+                            title="Editar pago"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => askDeletePayment(item, p)}
+                            aria-label="Borrar pago"
+                            title="Borrar pago"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </span>
+                      </div>
+                    ))}
                   </div>
-
-                  <form
-                    className="payment-form"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      handleAddPayment(item.id)
-                    }}
-                  >
-                    <PaymentFields
-                      value={addPayment}
-                      onChange={setAddPayment}
-                      suggestedDue={suggestedDue}
-                      totals={totals}
-                      cumulative={cumulative}
-                    />
-                    <button type="submit">Agregar pago</button>
-                  </form>
+                  {payments.length === 0 && <p className="empty-hint">Sin pagos registrados.</p>}
                 </div>
               )}
 
@@ -759,7 +808,7 @@ export default function Expenses() {
         })}
       </ul>
 
-      {items.length === 0 && (
+      {loaded && items.length === 0 && (
         <section className="card empty-state">
           <div className="icon-bubble icon-couple">
             <Receipt size={22} />
@@ -771,6 +820,38 @@ export default function Expenses() {
           </button>
         </section>
       )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="¿Borrar este pago?"
+        subtitle={deleting?.item.concept}
+        confirmLabel="Borrar pago"
+        danger
+        busy={savingPayment}
+        error={error}
+        onConfirm={handleDeletePayment}
+        onClose={() => setDeleting(null)}
+      >
+        {deleting && (
+          <>
+            <dl className="confirm-summary">
+              <dt>Monto</dt>
+              <dd>{formatMoney(deleting.payment.amount, wedding.currency)}</dd>
+              <dt>{deleting.payment.paid_on ? 'Pagó' : 'Paga'}</dt>
+              <dd>{deleting.payment.payer_type === 'third_party' ? deleting.payment.paid_by || 'Un tercero' : 'La pareja'}</dd>
+              <dt>{deleting.payment.paid_on ? 'Pagado el' : 'Vence el'}</dt>
+              <dd>
+                {deleting.payment.paid_on
+                  ? formatDate(deleting.payment.paid_on)
+                  : deleting.payment.due_date
+                    ? formatDate(deleting.payment.due_date)
+                    : 'Sin fecha'}
+              </dd>
+            </dl>
+            <p className="confirm-warning">Esta acción no se puede deshacer.</p>
+          </>
+        )}
+      </ConfirmDialog>
 
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Nuevo gasto">
         <form onSubmit={handleCreateItem} className="modal-form">
@@ -827,6 +908,39 @@ export default function Expenses() {
             </button>
           </footer>
         </form>
+      </Modal>
+
+      <Modal
+        open={paymentDialog !== null}
+        onClose={() => setPaymentDialog(null)}
+        title={paymentDialog?.paymentId ? 'Editar pago' : 'Registrar pago'}
+        subtitle={paymentDialog?.item.concept}
+      >
+        {paymentDialog && (
+          <form onSubmit={handleSavePayment} className="modal-form">
+            <div className="modal-body">
+              {error && <p className="error">{error}</p>}
+              <PaymentFields
+                value={paymentValue}
+                onChange={setPaymentValue}
+                balance={balanceFor(
+                  paymentDialog.item,
+                  totalsByItem[paymentDialog.item.id],
+                  paymentsByItem[paymentDialog.item.id]?.find((p) => p.id === paymentDialog.paymentId),
+                )}
+                currency={wedding.currency}
+              />
+            </div>
+            <footer className="modal-foot">
+              <button type="button" className="secondary" onClick={() => setPaymentDialog(null)}>
+                Cancelar
+              </button>
+              <button type="submit" disabled={savingPayment}>
+                {savingPayment ? 'Guardando...' : paymentDialog.paymentId ? 'Guardar cambios' : 'Registrar pago'}
+              </button>
+            </footer>
+          </form>
+        )}
       </Modal>
 
       <Modal open={editingId !== null} onClose={() => setEditingId(null)} title="Editar gasto">

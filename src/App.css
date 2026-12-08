@@ -4,8 +4,7 @@
   padding: 48px 16px;
 }
 
-.auth-page form,
-.wedding-create {
+.auth-page form {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -89,27 +88,18 @@ input::placeholder {
   opacity: 0.6;
 }
 
-input[readonly] {
-  background: var(--code-bg);
-  color: var(--text);
-  border-style: dashed;
-}
-
-input[readonly]:focus {
-  border-color: var(--input-border);
-  box-shadow: none;
-}
-
 button:focus-visible {
   outline: 2px solid var(--accent-border);
   outline-offset: 2px;
 }
 
+/* Todos los botones con el mismo peso; los de texto (link, icon-btn, chip) lo bajan abajo */
 button {
   cursor: pointer;
   background: var(--accent);
   color: var(--on-accent);
   border: none;
+  font-weight: 600;
 }
 
 button.secondary {
@@ -129,6 +119,7 @@ button.link {
   text-decoration: underline;
   padding: 4px;
   height: auto;
+  font-weight: 500;
 }
 
 .error {
@@ -186,11 +177,6 @@ button.link {
   color: var(--danger);
 }
 
-.badge-kind {
-  background: var(--code-bg);
-  color: var(--text);
-}
-
 .progress {
   width: 100%;
   height: 8px;
@@ -205,40 +191,102 @@ button.link {
   border-radius: 999px;
 }
 
-/* Weddings */
-.weddings-page {
-  padding: 24px 16px;
-  max-width: 480px;
-}
-
-.wedding-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.wedding-list a {
-  color: var(--text-h);
-  text-decoration: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px 12px;
-  display: block;
-}
-
-/* Wedding layout */
-.wedding-layout > header {
+/* Encabezado común (Tus bodas y cada boda): regreso o marca | cuenta, y el título debajo */
+.app-header {
   padding: 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.back-link {
+.app-header h1 {
+  margin: 24px 0 16px;
+}
+
+.app-main {
+  padding: 24px 16px 48px;
+}
+
+.back-link,
+.brand {
   color: var(--accent);
   text-decoration: none;
   font-size: 14px;
+  line-height: 32px;
+}
+
+.brand {
+  font-family: var(--heading);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Tus bodas: tarjetas en rejilla, la última es "Nueva boda" */
+.wedding-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.wedding-card {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+a.wedding-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow);
+}
+
+.wedding-card-name {
+  font-family: var(--heading);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-h);
+}
+
+.wedding-card-date {
+  font-size: 14px;
+}
+
+.wedding-card-days {
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+/* "Nueva boda": misma caja, borde punteado */
+button.wedding-card {
+  width: 100%;
+  min-height: 132px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: row;
+  gap: 8px;
+  border-style: dashed;
+  border-color: var(--accent-border);
+  background: transparent;
+  color: var(--accent);
+  font-size: 16px;
+}
+
+button.wedding-card:hover {
+  background: var(--accent-bg);
 }
 
 /* Barra superior: título o regreso a la izquierda, cuenta a la derecha */
@@ -247,16 +295,6 @@ button.link {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-}
-
-/* El título no se parte: el que cede espacio es el correo (se recorta con …) */
-.top-bar h1 {
-  margin: 0;
-  white-space: nowrap;
-}
-
-.weddings-page .top-bar {
-  margin-bottom: 24px;
 }
 
 .account {
@@ -288,25 +326,26 @@ button.link {
   }
 }
 
-.wedding-layout nav {
+.app-header nav {
   display: flex;
-  gap: 16px;
-  margin-top: 8px;
+  gap: 20px;
+  margin-bottom: -17px; /* la pestaña activa se apoya sobre la línea del encabezado */
 }
 
-.wedding-layout nav a {
+.app-header nav a {
   color: var(--text);
   text-decoration: none;
-  padding-bottom: 4px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid transparent;
 }
 
-.wedding-layout nav a.active {
+.app-header nav a:hover {
   color: var(--text-h);
-  border-bottom: 2px solid var(--gold);
 }
 
-.wedding-layout main {
-  padding: 24px 16px;
+.app-header nav a.active {
+  color: var(--text-h);
+  border-bottom-color: var(--gold);
 }
 
 /* Dashboard */
@@ -314,7 +353,6 @@ button.link {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 880px;
 }
 
 .dash-row {
@@ -451,6 +489,62 @@ button.link {
   color: var(--text-h);
 }
 
+/* Próximo pago (tablero): mismos colores de urgencia que Vencimientos */
+.next-payment {
+  --status: var(--success);
+  --status-bg: var(--success-bg);
+  border-left: 4px solid var(--status);
+}
+
+.next-payment.soon {
+  --status: var(--warning);
+  --status-bg: var(--warning-bg);
+}
+
+.next-payment.overdue {
+  --status: var(--danger);
+  --status-bg: var(--danger-bg);
+}
+
+.icon-status {
+  background: var(--status-bg);
+  color: var(--status);
+}
+
+.next-payment .card-caption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.next-concept {
+  color: var(--text-h);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.next-concept:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.next-payment .card-foot strong {
+  color: var(--status);
+}
+
+.card-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.card-link:hover {
+  text-decoration: underline;
+}
+
 .status {
   display: inline-flex;
   align-items: center;
@@ -509,7 +603,7 @@ button.link {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 6px 20px;
   font-size: 14px;
   color: var(--text);
 }
@@ -555,6 +649,7 @@ button.link {
 .expense-item {
   border: 1px solid var(--border);
   border-radius: 10px;
+  scroll-margin-top: 16px;
 }
 
 .expense-card {
@@ -567,18 +662,20 @@ button.link {
   border: none;
   height: auto;
   font-size: inherit;
+  font-weight: 400;
   padding: 14px 16px;
   color: var(--text-h);
 }
 
 .expense-card-top {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .expense-card-heading {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -587,11 +684,40 @@ button.link {
 .expense-card-title {
   font-weight: 600;
   font-size: 16px;
+  line-height: 1.35;
 }
 
-.expense-card-vendor {
+.expense-card-meta {
   font-size: 13px;
+  line-height: 1.35;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Flecha que indica que la tarjeta se despliega; gira al abrir */
+.expense-chevron {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text);
+  transition: transform 0.2s ease;
+}
+
+/* En celular la etiqueta de quién paga puede ser larga: mejor que la línea
+   de detalle baje de renglón a que se corte */
+@media (max-width: 640px) {
+  .expense-card-meta {
+    white-space: normal;
+  }
+}
+
+.expense-card.open .expense-chevron {
+  transform: rotate(180deg);
+}
+
+.expense-card:hover .expense-chevron {
+  color: var(--text-h);
 }
 
 .expense-card-amounts {
@@ -608,67 +734,133 @@ button.link {
   gap: 14px;
 }
 
+/* Recuadros del detalle: mismo ancho todos, en una fila que se acomoda sola */
 .mini-stats {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px;
 }
 
 .mini-stat {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-radius: 10px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
-  color: var(--text);
-}
-
-.mini-stat strong {
-  font-size: 14px;
-  color: var(--text-h);
-}
-
-.payments-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.payment-row {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.payment-row-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.payment-amount {
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.payment-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font-size: 13px;
   color: var(--text);
 }
 
-.payment-row-actions {
+.mini-stat strong {
+  font-size: 16px;
+  color: var(--text-h);
+}
+
+/* Pagos: la lista define las columnas y cada fila las hereda (subgrid) → todo alineado */
+.payments-list {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, auto) auto 1fr auto;
+  row-gap: 8px;
+}
+
+.payments-list:empty {
+  display: none;
+}
+
+.payment-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 8px 8px 14px;
+}
+
+.payment-amount {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text-h);
+}
+
+.payment-payer {
+  justify-self: start;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.payment-row .badge-paid,
+.payment-row .badge-pending,
+.payment-row .badge-overdue {
+  justify-self: start;
+}
+
+.payment-method {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payment-actions {
   display: flex;
-  gap: 4px;
+}
+
+.payment-actions .icon-btn {
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.payment-actions .icon-btn:hover {
+  background: var(--code-bg);
+}
+
+/* Celular: monto y acciones arriba; quién, estado y método abajo */
+@media (max-width: 640px) {
+  .payments-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .payment-row {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 8px;
+    padding: 10px 8px 12px 14px;
+  }
+
+  .payment-amount {
+    flex: 1;
+  }
+
+  .payment-actions {
+    order: 1;
+  }
+
+  /* Salto de renglón: todo lo que sigue va abajo */
+  .payment-row::before {
+    content: '';
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .payment-payer,
+  .payment-row .badge-paid,
+  .payment-row .badge-pending,
+  .payment-row .badge-overdue,
+  .payment-method {
+    order: 3;
+  }
+
+  .payment-method:empty {
+    display: none;
+  }
 }
 
 .icon-btn {
@@ -678,6 +870,7 @@ button.link {
   padding: 4px 8px;
   height: auto;
   font-size: 14px;
+  font-weight: 500;
   line-height: 1;
 }
 
@@ -685,30 +878,116 @@ button.link {
   color: var(--text-h);
 }
 
-.payment-row-editing {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-
-.payment-row-editing label {
-  font-size: 12px;
-}
-
-.payment-form {
+/* Encabezado de pagos en el detalle del gasto: título a la izquierda, acciones a la derecha */
+.payments-head {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
-  align-items: flex-end;
   gap: 12px;
 }
 
-.payment-form label {
-  font-size: 12px;
+.payments-head h4 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text-h);
 }
 
-.payment-form input,
-.payment-form select {
-  width: auto;
+.detail-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.detail-actions button.secondary {
+  align-self: auto;
+}
+
+@media (max-width: 640px) {
+  .detail-actions {
+    width: 100%;
+  }
+
+  .detail-actions button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+}
+
+/* Gasto abierto desde Vencimientos o el tablero: destello breve para ubicarlo */
+.expense-item.highlight {
+  animation: expense-highlight 1.6s ease-out;
+}
+
+@keyframes expense-highlight {
+  0%,
+  40% {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-bg);
+  }
+}
+
+/* Monto del pago con el atajo "Usar lo que falta" en el renglón de la etiqueta.
+   Mismo gap y tamaño de letra que un label normal, para quedar alineado con los campos vecinos. */
+.amount-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-head label {
+  display: block;
+}
+
+/* Sin borde ni padding y con line-height 1: no debe hacer el renglón más alto que la etiqueta */
+.field-head .fill-remaining {
+  font-size: 13px;
+  line-height: 1;
+  border: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
+/* Selector de dos opciones (p. ej. "Ya se pagó" / "Está pendiente") */
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+
+.segmented button {
+  flex: 1;
+  height: 34px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.segmented button.active {
+  background: var(--input-bg);
+  color: var(--text-h);
+  box-shadow: 0 1px 3px rgba(43, 29, 23, 0.15);
+}
+
+/* En oscuro --input-bg es igual al fondo del selector: la opción activa se aclara */
+@media (prefers-color-scheme: dark) {
+  .segmented button.active {
+    background: var(--border);
+    box-shadow: none;
+  }
 }
 
 .empty-hint {
@@ -716,38 +995,56 @@ button.link {
   font-size: 14px;
 }
 
-.wedding-create {
-  max-width: 420px;
-}
-
+/* Secciones de formulario: línea arriba y sin márgenes laterales,
+   para que sus columnas coincidan con las del resto del formulario */
 fieldset {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px 14px;
+  border: none;
+  border-top: 1px solid var(--border);
+  padding: 16px 0 0;
   margin: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 legend {
-  font-size: 13px;
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-h);
-  padding: 0 6px;
 }
 
-/* Encabezado de página con acción principal */
+/* Primera fila de cada pestaña: resumen o filtros a la izquierda, acción a la derecha */
 .page-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  min-height: 40px;
   margin-bottom: 16px;
 }
 
-.page-head h2 {
-  margin: 0;
+.page-summary {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.page-summary strong {
+  color: var(--text-h);
+}
+
+/* Enlace con aspecto de botón principal */
+.button-link {
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  text-decoration: none;
 }
 
 .btn-icon {
@@ -766,6 +1063,11 @@ legend {
 
 .empty-state h3 {
   margin: 0;
+}
+
+.empty-state .card-caption {
+  max-width: 440px;
+  font-size: 14px;
 }
 
 /* Formularios en rejilla de 2 columnas */
@@ -840,6 +1142,12 @@ body:has(.modal[open]) {
   font-size: 22px;
 }
 
+.modal-sub {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
 .modal-form {
   flex: 1;
   display: flex;
@@ -853,6 +1161,46 @@ body:has(.modal[open]) {
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+}
+
+/* Diálogo de confirmación: resumen de lo que se va a hacer */
+.confirm-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.confirm-summary dt {
+  color: var(--text);
+}
+
+.confirm-summary dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.confirm-warning {
+  margin: 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+
+/* Botón para acciones destructivas (borrar) */
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-accent);
+}
+
+button.danger:hover {
+  filter: brightness(1.08);
 }
 
 .modal-foot {
@@ -890,16 +1238,6 @@ body:has(.modal[open]) {
   }
 }
 
-.edit-actions {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.hint {
-  color: var(--warning);
-  font-size: 14px;
-}
 
 /* Upcoming */
 .upcoming-list {
@@ -974,6 +1312,13 @@ body:has(.modal[open]) {
 .upcoming-concept {
   font-weight: 600;
   color: var(--text-h);
+  text-decoration: none;
+}
+
+/* El concepto lleva al gasto: se subraya al pasar el cursor */
+a.upcoming-concept:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .upcoming-main .badge {
@@ -1015,6 +1360,7 @@ body:has(.modal[open]) {
   .upcoming-item button.secondary {
     grid-column: 1 / -1;
     justify-self: stretch;
+    justify-content: center;
   }
 }
 
@@ -1023,7 +1369,24 @@ body:has(.modal[open]) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 16px;
+}
+
+/* En celular: tres columnas parejas, etiqueta arriba y monto abajo (sin partir en dos renglones) */
+@media (max-width: 640px) {
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+
+  .chips .chip {
+    height: auto;
+    flex-direction: column;
+    gap: 0;
+    padding: 6px 4px;
+    border-radius: 12px;
+    line-height: 1.3;
+  }
 }
 
 .chip {
@@ -1034,6 +1397,7 @@ body:has(.modal[open]) {
   background: var(--input-bg);
   color: var(--text);
   font-size: 14px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 8px;

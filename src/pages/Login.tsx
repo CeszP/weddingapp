@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../lib/AuthContext'
+import { useAuth } from '../lib/useAuth'
 import { translateAuthError } from '../lib/authErrors'
 
 type Mode = 'signIn' | 'signUp' | 'resend' | 'recover'

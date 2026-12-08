@@ -1,27 +1,25 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import {
+  CalendarClock,
   CalendarHeart,
   CircleCheck,
   Heart,
   PartyPopper,
+  Plus,
   Receipt,
   TriangleAlert,
   Users,
   Wallet,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { daysUntil } from '../lib/dates'
+import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
+import { formatMoney } from '../lib/money'
+import { daysLabel, loadUpcoming, urgency } from '../lib/upcoming'
+import type { UpcomingRow } from '../lib/upcoming'
 import type { WeddingContext } from './WeddingLayout'
 
-function formatLongDate(d: string) {
-  return new Date(`${d}T00:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-function formatMoney(amount: number, currency: string) {
-  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(amount)
-}
 
 type Totals = {
   cost: number
@@ -36,19 +34,26 @@ type Totals = {
 export default function Dashboard() {
   const { wedding } = useOutletContext<WeddingContext>()
   const [totals, setTotals] = useState<Totals | null>(null)
+  const [upcoming, setUpcoming] = useState<UpcomingRow[]>([])
+  const [itemCount, setItemCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
-      const { data, error } = await supabase
-        .from('item_totals')
-        .select('total, couple_share, covered, paid_by_couple, paid_by_third_party')
-        .eq('wedding_id', wedding.id)
+      const [{ data, error }, upcomingRes] = await Promise.all([
+        supabase
+          .from('item_totals')
+          .select('total, couple_share, covered, paid_by_couple, paid_by_third_party')
+          .eq('wedding_id', wedding.id),
+        loadUpcoming(wedding),
+      ])
 
-      if (error) {
-        setError(error.message)
+      if (error || upcomingRes.error) {
+        setError(error?.message ?? upcomingRes.error)
         return
       }
+      setUpcoming(upcomingRes.rows)
+      setItemCount(data?.length ?? 0)
 
       const sums = (data ?? []).reduce<Totals>(
         (acc, row) => {
@@ -73,7 +78,7 @@ export default function Dashboard() {
       setTotals(sums)
     }
     load()
-  }, [wedding.id])
+  }, [wedding])
 
   if (error) return <p className="error">{error}</p>
   if (!totals) return <p className="page-loading">Calculando...</p>
@@ -84,6 +89,7 @@ export default function Dashboard() {
   const margin = budget - totals.coupleShare
   const overBudget = margin < 0
   const days = wedding.event_date ? daysUntil(wedding.event_date) : null
+  const next = upcoming[0] // ya vienen ordenados por fecha: el primero es el más urgente
 
   return (
     <div className="dash">
@@ -106,6 +112,8 @@ export default function Dashboard() {
           </div>
         </section>
       )}
+
+      {next && <NextPayment next={next} total={upcoming.length} weddingId={wedding.id} money={money} />}
 
       <section className="card">
         <header className="card-head">
@@ -131,6 +139,22 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {itemCount === 0 ? (
+        <section className="card empty-state">
+          <div className="icon-bubble icon-couple">
+            <Receipt size={22} />
+          </div>
+          <h3>Agrega tu primer gasto</h3>
+          <p className="card-caption">
+            Con cada gasto (salón, misa, música...) aquí verás cuánto les toca, cuánto llevan pagado y lo que falta.
+          </p>
+          <Link to={`/weddings/${wedding.id}/gastos?nuevo=1`} className="button-link btn-icon">
+            <Plus size={18} /> Agregar gasto
+          </Link>
+        </section>
+      ) : (
+        <>
+      {/* Sin terceros, su tarjeta solo mostraría ceros: la pareja ocupa toda la fila */}
       <div className="dash-row">
         <PayerCard
           icon={<Heart size={20} />}
@@ -142,16 +166,18 @@ export default function Dashboard() {
           share={totals.coupleShare}
           money={money}
         />
-        <PayerCard
-          icon={<Users size={20} />}
-          tone="third"
-          title="Terceros"
-          caption="Lo que prometieron padrinos y familia"
-          pending={totals.pendingThirdParty}
-          paid={totals.paidByThirdParty}
-          share={totals.covered}
-          money={money}
-        />
+        {totals.covered > 0 && (
+          <PayerCard
+            icon={<Users size={20} />}
+            tone="third"
+            title="Terceros"
+            caption="Lo que prometieron padrinos y familia"
+            pending={totals.pendingThirdParty}
+            paid={totals.paidByThirdParty}
+            share={totals.covered}
+            money={money}
+          />
+        )}
       </div>
 
       <section className="card">
@@ -194,7 +220,50 @@ export default function Dashboard() {
           </>
         )}
       </section>
+        </>
+      )}
     </div>
+  )
+}
+
+function NextPayment(props: {
+  next: UpcomingRow
+  total: number
+  weddingId: string
+  money: (n: number) => string
+}) {
+  const { next, total, weddingId, money } = props
+  const days = daysUntil(next.due)
+  const status = urgency(days)
+
+  return (
+    <section className={`card next-payment ${status}`}>
+      <header className="card-head">
+        <div className="icon-bubble icon-status">
+          <CalendarClock size={20} />
+        </div>
+        <div>
+          <h3>{status === 'overdue' ? 'Pago vencido' : 'Próximo pago'}</h3>
+          <p className="card-caption">
+            <Link to={`/weddings/${weddingId}/gastos?gasto=${next.itemId}`} className="next-concept">
+              {next.concept}
+            </Link>
+            <span className={`badge ${next.payerType === 'couple' ? 'badge-couple' : 'badge-third-party'}`}>
+              {next.payerType === 'couple' ? 'Pareja' : (next.payerName ?? 'Tercero')}
+            </span>
+          </p>
+        </div>
+        <strong className="card-figure">{money(next.amount)}</strong>
+      </header>
+      <div className="card-foot">
+        <span>
+          {formatDate(next.due)} · <strong>{daysLabel(days)}</strong>
+        </span>
+        <Link to={`/weddings/${weddingId}/vencimientos`} className="card-link">
+          {total > 1 ? `Ver los ${total} vencimientos →` : 'Ver vencimientos →'}
+        </Link>
+      </div>
+    </section>
   )
 }
 

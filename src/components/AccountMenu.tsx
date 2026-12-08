@@ -1,5 +1,5 @@
 import { LogOut } from 'lucide-react'
-import { useAuth } from '../lib/AuthContext'
+import { useAuth } from '../lib/useAuth'
 
 // Correo de la sesión activa + cerrar sesión. Al salir, ProtectedRoute manda a /login.
 export default function AccountMenu() {
