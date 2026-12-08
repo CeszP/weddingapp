@@ -108,6 +108,7 @@ h3 {
 
 h1 {
   font-size: 56px;
+  line-height: 1.1;
   letter-spacing: -1px;
   margin: 32px 0;
   @media (max-width: 1024px) {

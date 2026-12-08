@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import AccountMenu from '../components/AccountMenu'
 import type { Database } from '../lib/database.types'
 
 type Wedding = Database['public']['Tables']['weddings']['Row']
@@ -59,7 +60,10 @@ export default function Weddings() {
 
   return (
     <div className="weddings-page">
-      <h1>Tus bodas</h1>
+      <div className="top-bar">
+        <h1>Tus bodas</h1>
+        <AccountMenu />
+      </div>
 
       {loading && <p>Cargando...</p>}
       {error && <p className="error">{error}</p>}

@@ -218,6 +218,53 @@ button.link {
   font-size: 14px;
 }
 
+/* Barra superior: título o regreso a la izquierda, cuenta a la derecha */
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* El título no se parte: el que cede espacio es el correo (se recorta con …) */
+.top-bar h1 {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.weddings-page .top-bar {
+  margin-bottom: 24px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.account-out {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .account-email {
+    display: none;
+  }
+}
+
 .wedding-layout nav {
   display: flex;
   gap: 16px;

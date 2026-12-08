@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import AccountMenu from '../components/AccountMenu'
 import type { Database } from '../lib/database.types'
 
 type Wedding = Database['public']['Tables']['weddings']['Row']
@@ -29,9 +30,12 @@ export default function WeddingLayout() {
   return (
     <div className="wedding-layout">
       <header>
-        <Link to="/weddings" className="back-link">
-          ← Tus bodas
-        </Link>
+        <div className="top-bar">
+          <Link to="/weddings" className="back-link">
+            ← Tus bodas
+          </Link>
+          <AccountMenu />
+        </div>
         <h1>{wedding.name}</h1>
         <nav>
           <NavLink to={`/weddings/${weddingId}`} end>
