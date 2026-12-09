@@ -31,6 +31,45 @@
   color: var(--text);
 }
 
+/* Invitación: "Te invitaron a organizar" + nombre de la boda */
+.invite-kicker {
+  margin: 0 0 -12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.invite-box h1 {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.invite-box button,
+.invite-box button.secondary,
+.invite-box .button-link {
+  align-self: stretch;
+  justify-content: center;
+}
+
+.auth-box .button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.invite-as {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.invite-as button.link {
+  padding: 0;
+  font-size: inherit;
+}
+
 /* "¿Olvidaste tu contraseña?" pegado a la derecha, bajo el campo de contraseña */
 .auth-page .forgot-link {
   align-self: flex-end;
@@ -199,6 +238,24 @@ button.link {
 
 .app-header h1 {
   margin: 24px 0 16px;
+}
+
+/* Nombre de la boda + "Invitar" a la derecha, centrados en la línea del título */
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-row h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title-row button {
+  flex-shrink: 0;
+  align-self: center;
 }
 
 .app-main {
@@ -1161,6 +1218,93 @@ body:has(.modal[open]) {
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+}
+
+/* Quiénes organizan: lista de personas con acceso + link de invitación */
+.people-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.people-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 8px 6px 14px;
+  font-size: 15px;
+}
+
+.people-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.person-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-h);
+}
+
+.person-role {
+  margin-left: auto;
+  padding-right: 6px;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.invite-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.invite-section h4 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.invite-section .card-caption {
+  margin: -6px 0 0;
+}
+
+.invite-section > button,
+.invite-section > .button-link {
+  align-self: flex-start;
+}
+
+.invite-link {
+  display: flex;
+  gap: 8px;
+}
+
+.invite-link input {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.invite-link button.secondary {
+  align-self: auto;
+  flex-shrink: 0;
+}
+
+.invite-section .invite-expiry {
+  margin: 0;
+}
+
+.invite-expiry button.link {
+  padding: 0;
+  font-size: inherit;
 }
 
 /* Diálogo de confirmación: resumen de lo que se va a hacer */

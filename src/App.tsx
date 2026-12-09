@@ -3,6 +3,7 @@ import './App.css'
 import ProtectedRoute from './lib/ProtectedRoute'
 import Login from './pages/Login'
 import ResetPassword from './pages/ResetPassword'
+import Invite from './pages/Invite'
 import Weddings from './pages/Weddings'
 import WeddingLayout from './pages/WeddingLayout'
 import Dashboard from './pages/Dashboard'
@@ -15,6 +16,7 @@ function App() {
       <Route path="/" element={<Navigate to="/weddings" replace />} />
       <Route path="/login" element={<Login />} />
       <Route path="/nueva-contrasena" element={<ResetPassword />} />
+      <Route path="/invitacion/:token" element={<Invite />} />
 
       <Route
         path="/weddings"

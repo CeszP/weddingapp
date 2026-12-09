@@ -32,7 +32,11 @@ export default function Modal({ open, onClose, title, subtitle, children }: Prop
     <dialog
       ref={ref}
       className="modal"
-      onClose={onClose}
+      // En React el evento close de un modal anidado (p. ej. una confirmación) sube al de afuera:
+      // solo se atiende el propio
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}

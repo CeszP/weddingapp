@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -158,6 +158,48 @@ export type Database = {
           },
         ]
       }
+      wedding_invites: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          token: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          token?: string
+          wedding_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          token?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_invites_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wedding_members: {
         Row: {
           role: string
@@ -248,7 +290,26 @@ export type Database = {
       }
     }
     Functions: {
+      accept_wedding_invite: { Args: { p_token: string }; Returns: string }
+      create_wedding_invite: { Args: { w: string }; Returns: string }
+      invite_info: {
+        Args: { p_token: string }
+        Returns: {
+          status: string
+          wedding_id: string
+          wedding_name: string
+        }[]
+      }
       is_member: { Args: { w: string }; Returns: boolean }
+      is_owner: { Args: { w: string }; Returns: boolean }
+      wedding_people: {
+        Args: { w: string }
+        Returns: {
+          email: string
+          role: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

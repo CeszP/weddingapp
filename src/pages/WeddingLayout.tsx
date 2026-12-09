@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { UserPlus } from 'lucide-react'
 import AccountMenu from '../components/AccountMenu'
+import PeopleDialog from '../components/PeopleDialog'
 import type { Database } from '../lib/database.types'
 
 type Wedding = Database['public']['Tables']['weddings']['Row']
@@ -12,6 +14,7 @@ export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
   const [wedding, setWedding] = useState<Wedding | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showPeople, setShowPeople] = useState(false)
 
   useEffect(() => {
     if (!weddingId) return
@@ -44,7 +47,12 @@ export default function WeddingLayout() {
           </Link>
           <AccountMenu />
         </div>
-        <h1>{wedding.name}</h1>
+        <div className="title-row">
+          <h1>{wedding.name}</h1>
+          <button type="button" className="secondary btn-icon" onClick={() => setShowPeople(true)}>
+            <UserPlus size={16} /> Invitar
+          </button>
+        </div>
         <nav>
           <NavLink to={`/weddings/${weddingId}`} end>
             Tablero
@@ -57,6 +65,8 @@ export default function WeddingLayout() {
       <main className="app-main">
         <Outlet context={{ wedding } satisfies WeddingContext} />
       </main>
+
+      <PeopleDialog open={showPeople} onClose={() => setShowPeople(false)} wedding={wedding} />
     </div>
   )
 }

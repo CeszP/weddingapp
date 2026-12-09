@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { AuthContext } from './useAuth'
+import { pendingInvitePath } from './invites'
 
 // Si el link del correo expiró o ya se usó, Supabase regresa con #error_code=... en la URL.
 // Lo leemos al cargar el módulo, antes de que el router redirija y se pierda.
@@ -10,7 +11,9 @@ const initialLinkError =
   new URLSearchParams(window.location.hash.slice(1)).get('error_code') ??
   new URLSearchParams(window.location.search).get('error_code')
 
-const confirmRedirect = () => `${window.location.origin}/weddings`
+// Si se registró desde una invitación, el link de confirmación la regresa a esa invitación
+// (va en la URL del correo, así funciona aunque confirme desde otro dispositivo)
+const confirmRedirect = () => `${window.location.origin}${pendingInvitePath() ?? '/weddings'}`
 const resetRedirect = () => `${window.location.origin}/nueva-contrasena`
 
 export function AuthProvider({ children }: { children: ReactNode }) {

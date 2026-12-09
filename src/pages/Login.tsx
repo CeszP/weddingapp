@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/useAuth'
 import { translateAuthError } from '../lib/authErrors'
+import { pendingInvitePath } from '../lib/invites'
 
 type Mode = 'signIn' | 'signUp' | 'resend' | 'recover'
 
@@ -30,9 +31,10 @@ function linkErrorMessage(code: string) {
 export default function Login() {
   const { user, linkError, clearLinkError, signIn, signUp, resendConfirmation, requestPasswordReset } =
     useAuth()
-  // Desde "Pedir otro enlace" (nueva contraseña) se llega directo al modo de recuperar
-  const fromRecovery = (useLocation().state as { mode?: Mode } | null)?.mode === 'recover'
-  const [mode, setMode] = useState<Mode>(fromRecovery ? 'recover' : linkError ? 'resend' : 'signIn')
+  // Otras pantallas pueden abrir un modo concreto: "Pedir otro enlace" → recover, invitación → signUp/signIn
+  const state = useLocation().state as { mode?: Mode; inviteName?: string } | null
+  const fromRecovery = state?.mode === 'recover'
+  const [mode, setMode] = useState<Mode>(state?.mode ?? (linkError ? 'resend' : 'signIn'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(
@@ -46,7 +48,7 @@ export default function Login() {
     if (linkError) clearLinkError()
   }, [linkError, clearLinkError])
 
-  if (user) return <Navigate to="/weddings" replace />
+  if (user) return <Navigate to={pendingInvitePath() ?? '/weddings'} replace />
 
   function goTo(next: Mode) {
     setMode(next)
@@ -93,6 +95,13 @@ export default function Login() {
     <div className="auth-page">
       <form onSubmit={handleSubmit}>
         <h1>{titles[mode]}</h1>
+
+        {state?.inviteName && (mode === 'signIn' || mode === 'signUp') && (
+          <p className="auth-hint">
+            Para unirte a <strong>{state.inviteName}</strong>
+            {mode === 'signUp' ? ', crea tu cuenta.' : ', inicia sesión.'}
+          </p>
+        )}
 
         {mode === 'recover' && (
           <p className="auth-hint">Escribe tu correo y te mandamos un enlace para elegir una nueva.</p>
