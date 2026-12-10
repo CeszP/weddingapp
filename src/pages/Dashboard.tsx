@@ -32,28 +32,44 @@ type Totals = {
 }
 
 export default function Dashboard() {
-  const { wedding } = useOutletContext<WeddingContext>()
+  const { wedding, reloadWedding } = useOutletContext<WeddingContext>()
   const [totals, setTotals] = useState<Totals | null>(null)
+  const [guests, setGuests] = useState<GuestStats | null>(null)
   const [upcoming, setUpcoming] = useState<UpcomingRow[]>([])
   const [itemCount, setItemCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
-      const [{ data, error }, upcomingRes] = await Promise.all([
+      const [{ data, error }, upcomingRes, groupsRes] = await Promise.all([
         supabase
           .from('item_totals')
           .select('total, couple_share, covered, paid_by_couple, paid_by_third_party')
           .eq('wedding_id', wedding.id),
         loadUpcoming(wedding),
+        supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
       ])
 
-      if (error || upcomingRes.error) {
-        setError(error?.message ?? upcomingRes.error)
+      if (error || upcomingRes.error || groupsRes.error) {
+        setError(error?.message ?? upcomingRes.error ?? groupsRes.error?.message ?? null)
         return
       }
       setUpcoming(upcomingRes.rows)
       setItemCount(data?.length ?? 0)
+      setGuests(
+        (groupsRes.data ?? []).reduce<GuestStats>(
+          (acc, g) => {
+            acc.passes += g.passes
+            if (g.rsvp_status === 'pending') acc.waiting += g.passes
+            else {
+              acc.confirmed += g.attending_count
+              acc.declined += g.passes - g.attending_count
+            }
+            return acc
+          },
+          { passes: 0, confirmed: 0, declined: 0, waiting: 0 },
+        ),
+      )
 
       const sums = (data ?? []).reduce<Totals>(
         (acc, row) => {
@@ -90,6 +106,12 @@ export default function Dashboard() {
   const overBudget = margin < 0
   const days = wedding.event_date ? daysUntil(wedding.event_date) : null
   const next = upcoming[0] // ya vienen ordenados por fecha: el primero es el más urgente
+
+  async function applyEstimate(n: number) {
+    const { error } = await supabase.from('weddings').update({ guest_estimate: n }).eq('id', wedding.id)
+    if (error) setError(error.message)
+    else reloadWedding() // la boda nueva vuelve a disparar la carga: los totales se recalculan
+  }
 
   return (
     <div className="dash">
@@ -222,7 +244,68 @@ export default function Dashboard() {
       </section>
         </>
       )}
+
+      {guests && guests.passes > 0 && (
+        <GuestsCard guests={guests} estimate={wedding.guest_estimate} weddingId={wedding.id} onEstimateChange={applyEstimate} />
+      )}
     </div>
+  )
+}
+
+type GuestStats = { passes: number; confirmed: number; declined: number; waiting: number }
+
+function GuestsCard(props: {
+  guests: GuestStats
+  estimate: number | null
+  weddingId: string
+  onEstimateChange: (n: number) => void
+}) {
+  const { guests, estimate, weddingId, onEstimateChange } = props
+  // La pareja decide con qué número se calculan los gastos por invitado
+  const options = [
+    { n: guests.confirmed, label: 'confirmados' },
+    { n: guests.passes, label: 'pases' },
+  ].filter((o) => o.n > 0 && o.n !== estimate)
+
+  return (
+    <section className="card">
+      <header className="card-head">
+        <div className="icon-bubble icon-third">
+          <Users size={20} />
+        </div>
+        <div>
+          <h3>Invitados</h3>
+          <p className="card-caption">Confirmaciones de las familias</p>
+        </div>
+        <strong className="card-figure">
+          {guests.confirmed} <span className="card-figure-of">de {guests.passes}</span>
+        </strong>
+      </header>
+      <Meter value={guests.confirmed} max={guests.passes} tone="third" />
+      <div className="card-foot">
+        <span>
+          Van <strong>{guests.confirmed}</strong> · No van <strong>{guests.declined}</strong> · Sin respuesta{' '}
+          <strong>{guests.waiting}</strong>
+        </span>
+        <Link to={`/weddings/${weddingId}/invitados`} className="card-link">
+          Ver invitados →
+        </Link>
+      </div>
+      {options.length > 0 && (
+        <div className="estimate-row">
+          <span>
+            Los gastos por invitado se calculan con <strong>{estimate ?? 0}</strong> invitados.
+          </span>
+          <div className="inline-actions">
+            {options.map((o) => (
+              <button key={o.label} type="button" className="secondary" onClick={() => onEstimateChange(o.n)}>
+                Usar {o.n} {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 

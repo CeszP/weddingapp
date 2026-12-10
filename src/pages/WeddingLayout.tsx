@@ -8,13 +8,16 @@ import type { Database } from '../lib/database.types'
 
 type Wedding = Database['public']['Tables']['weddings']['Row']
 
-export type WeddingContext = { wedding: Wedding }
+export type WeddingContext = { wedding: Wedding; reloadWedding: () => void }
 
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
   const [wedding, setWedding] = useState<Wedding | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showPeople, setShowPeople] = useState(false)
+  // Subirlo vuelve a leer la boda (p. ej. tras cambiar el número de invitados desde el tablero)
+  const [version, setVersion] = useState(0)
+  const reloadWedding = () => setVersion((v) => v + 1)
 
   useEffect(() => {
     if (!weddingId) return
@@ -33,7 +36,7 @@ export default function WeddingLayout() {
     return () => {
       cancelled = true
     }
-  }, [weddingId])
+  }, [weddingId, version])
 
   if (error) return <p className="error">{error}</p>
   if (!wedding) return <p className="page-loading">Cargando boda...</p>
@@ -50,7 +53,7 @@ export default function WeddingLayout() {
         <div className="title-row">
           <h1>{wedding.name}</h1>
           <button type="button" className="secondary btn-icon" onClick={() => setShowPeople(true)}>
-            <UserPlus size={16} /> Invitar
+            <UserPlus size={16} /> Compartir
           </button>
         </div>
         <nav>
@@ -59,11 +62,12 @@ export default function WeddingLayout() {
           </NavLink>
           <NavLink to={`/weddings/${weddingId}/gastos`}>Gastos</NavLink>
           <NavLink to={`/weddings/${weddingId}/vencimientos`}>Vencimientos</NavLink>
+          <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
         </nav>
       </header>
 
       <main className="app-main">
-        <Outlet context={{ wedding } satisfies WeddingContext} />
+        <Outlet context={{ wedding, reloadWedding } satisfies WeddingContext} />
       </main>
 
       <PeopleDialog open={showPeople} onClose={() => setShowPeople(false)} wedding={wedding} />

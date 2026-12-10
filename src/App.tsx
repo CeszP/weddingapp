@@ -9,6 +9,9 @@ import WeddingLayout from './pages/WeddingLayout'
 import Dashboard from './pages/Dashboard'
 import Expenses from './pages/Expenses'
 import Upcoming from './pages/Upcoming'
+import Guests from './pages/Guests'
+import InvitationEditor from './pages/InvitationEditor'
+import PublicInvitation from './pages/PublicInvitation'
 
 function App() {
   return (
@@ -38,7 +41,12 @@ function App() {
         <Route index element={<Dashboard />} />
         <Route path="gastos" element={<Expenses />} />
         <Route path="vencimientos" element={<Upcoming />} />
+        <Route path="invitados" element={<Guests />} />
+        <Route path="invitados/invitacion" element={<InvitationEditor />} />
       </Route>
+
+      {/* Invitación de cada familia: pública, sin cuenta */}
+      <Route path="/i/:token" element={<PublicInvitation />} />
     </Routes>
   )
 }

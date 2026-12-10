@@ -90,6 +90,178 @@ export type Database = {
           },
         ]
       }
+      guest_groups: {
+        Row: {
+          attending_count: number
+          category: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          passes: number
+          phone: string | null
+          rsvp_at: string | null
+          rsvp_message: string | null
+          rsvp_status: string
+          sent_at: string | null
+          token: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attending_count?: number
+          category?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string | null
+          passes?: number
+          phone?: string | null
+          rsvp_at?: string | null
+          rsvp_message?: string | null
+          rsvp_status?: string
+          sent_at?: string | null
+          token?: string
+          wedding_id: string
+        }
+        Update: {
+          attending_count?: number
+          category?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string | null
+          passes?: number
+          phone?: string | null
+          rsvp_at?: string | null
+          rsvp_message?: string | null
+          rsvp_status?: string
+          sent_at?: string | null
+          token?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_groups_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      guests: {
+        Row: {
+          attending: boolean | null
+          group_id: string
+          id: string
+          name: string
+          position: number
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attending?: boolean | null
+          group_id: string
+          id?: string
+          name: string
+          position?: number
+          wedding_id: string
+        }
+        Update: {
+          attending?: boolean | null
+          group_id?: string
+          id?: string
+          name?: string
+          position?: number
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guests_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "guest_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guests_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_details: {
+        Row: {
+          ceremony_address: string | null
+          ceremony_map_url: string | null
+          ceremony_name: string | null
+          ceremony_time: string | null
+          cover_path: string | null
+          dress_code: string | null
+          gifts: NonNullable<Json>
+          gifts_note: string | null
+          itinerary: NonNullable<Json>
+          message: string | null
+          reception_address: string | null
+          reception_map_url: string | null
+          reception_name: string | null
+          reception_time: string | null
+          rsvp_deadline: string | null
+          updated_at: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ceremony_address?: string | null
+          ceremony_map_url?: string | null
+          ceremony_name?: string | null
+          ceremony_time?: string | null
+          cover_path?: string | null
+          dress_code?: string | null
+          gifts?: NonNullable<Json>
+          gifts_note?: string | null
+          itinerary?: NonNullable<Json>
+          message?: string | null
+          reception_address?: string | null
+          reception_map_url?: string | null
+          reception_name?: string | null
+          reception_time?: string | null
+          rsvp_deadline?: string | null
+          updated_at?: string
+          wedding_id: string
+        }
+        Update: {
+          ceremony_address?: string | null
+          ceremony_map_url?: string | null
+          ceremony_name?: string | null
+          ceremony_time?: string | null
+          cover_path?: string | null
+          dress_code?: string | null
+          gifts?: NonNullable<Json>
+          gifts_note?: string | null
+          itinerary?: NonNullable<Json>
+          message?: string | null
+          reception_address?: string | null
+          reception_map_url?: string | null
+          reception_name?: string | null
+          reception_time?: string | null
+          rsvp_deadline?: string | null
+          updated_at?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_details_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: true
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount: number
@@ -292,6 +464,7 @@ export type Database = {
     Functions: {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
       create_wedding_invite: { Args: { w: string }; Returns: string }
+      get_invitation: { Args: { p_token: string }; Returns: Json }
       invite_info: {
         Args: { p_token: string }
         Returns: {
@@ -302,6 +475,10 @@ export type Database = {
       }
       is_member: { Args: { w: string }; Returns: boolean }
       is_owner: { Args: { w: string }; Returns: boolean }
+      submit_rsvp: {
+        Args: { p_guests: Json; p_message: string; p_token: string }
+        Returns: undefined
+      }
       wedding_people: {
         Args: { w: string }
         Returns: {
