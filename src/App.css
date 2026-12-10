@@ -1758,6 +1758,23 @@ button:disabled {
   color: var(--text);
 }
 
+/* Nota privada de la pareja: discreta, distinta del mensaje de la familia */
+.guest-note {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.guest-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .guest-actions {
   display: flex;
   align-items: center;
@@ -2353,8 +2370,30 @@ a.gift-link:hover {
     align-items: stretch;
   }
 
+  /* Sin partir el texto: si no caben lado a lado, cada botón baja a su propia línea */
   .page-actions > * {
     flex: 1;
     justify-content: center;
+    white-space: nowrap;
+    padding: 0 12px;
+  }
+
+  .guest-actions {
+    flex-wrap: wrap;
+  }
+
+  .guest-actions .button-link {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 0 12px;
+  }
+
+  .guest-icon-actions {
+    margin-left: auto;
+  }
+
+  .guest-icon-actions .icon-btn {
+    padding: 6px;
   }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { Check, Copy, ExternalLink, Mail, Pencil, Plus, Search, Send, Trash2, Users, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, Mail, Pencil, Plus, Search, Send, StickyNote, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { groupStatus, invitationUrl, statusBadge, statusLabel, whatsappLink } from '../lib/guests'
 import type { GroupStatus, GroupWithGuests } from '../lib/guests'
@@ -68,6 +68,34 @@ export default function Guests() {
     }
   }, [wedding.id, apply])
 
+  // En vivo: cuando una familia confirma (o la otra persona edita), se vuelve a leer la lista.
+  // También al regresar a la pestaña, por si el celular cortó la conexión en segundo plano.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      // Agrupa varios cambios seguidos (p. ej. un guardado que toca varias filas) en una sola lectura
+      timer = setTimeout(() => fetchGroups(wedding.id).then(apply), 300)
+    }
+    const channel = supabase
+      .channel(`guests-${wedding.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'guest_groups', filter: `wedding_id=eq.${wedding.id}` },
+        refresh,
+      )
+      .subscribe()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel)
+    }
+  }, [wedding.id, apply])
+
   const categories = useMemo(
     () => [...new Set(groups.map((g) => g.category).filter((c): c is string => !!c))].sort(),
     [groups],
@@ -88,7 +116,10 @@ export default function Guests() {
   const visible = groups.filter(
     (g) =>
       (filter === 'all' || filterOf[groupStatus(g)] === filter) &&
-      (!q || g.name.toLowerCase().includes(q) || g.guests.some((p) => p.name.toLowerCase().includes(q))),
+      (!q ||
+        g.name.toLowerCase().includes(q) ||
+        g.guests.some((p) => p.name.toLowerCase().includes(q)) ||
+        !!g.notes?.toLowerCase().includes(q)),
   )
 
   function openNew() {
@@ -263,8 +294,8 @@ export default function Guests() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar familia o persona"
-              aria-label="Buscar familia o persona"
+              placeholder="Buscar familia, persona o nota"
+              aria-label="Buscar familia, persona o nota"
             />
           </label>
         </div>
@@ -304,6 +335,13 @@ export default function Guests() {
               )}
 
               {g.rsvp_message && <p className="guest-message">“{g.rsvp_message}”</p>}
+
+              {g.notes && (
+                <p className="guest-note">
+                  <StickyNote size={14} aria-label="Nota" />
+                  {g.notes}
+                </p>
+              )}
 
               <div className="guest-actions">
                 <a
