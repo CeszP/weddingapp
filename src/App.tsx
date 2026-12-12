@@ -12,6 +12,7 @@ import Upcoming from './pages/Upcoming'
 import Guests from './pages/Guests'
 import InvitationEditor from './pages/InvitationEditor'
 import PublicInvitation from './pages/PublicInvitation'
+import Tables from './pages/Tables'
 
 function App() {
   return (
@@ -43,6 +44,7 @@ function App() {
         <Route path="vencimientos" element={<Upcoming />} />
         <Route path="invitados" element={<Guests />} />
         <Route path="invitados/invitacion" element={<InvitationEditor />} />
+        <Route path="mesas" element={<Tables />} />
       </Route>
 
       {/* Invitación de cada familia: pública, sin cuenta */}

@@ -412,6 +412,23 @@ button.wedding-card:hover {
   text-decoration: none;
   padding-bottom: 12px;
   border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+
+/* Celular: si las pestañas no caben, se deslizan de lado (sin barra visible) */
+@media (max-width: 640px) {
+  .app-header nav {
+    gap: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+  }
+
+  .app-header nav::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .app-header nav a:hover {
@@ -2395,5 +2412,423 @@ a.gift-link:hover {
 
   .guest-icon-actions .icon-btn {
     padding: 6px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Fase 3: mesas
+   --------------------------------------------------------------------- */
+
+.print-title {
+  display: none;
+}
+
+/* Avisos de "se pasa" / "faltan lugares" */
+.field-hint.over-estimate {
+  color: var(--warning);
+}
+
+.seating-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.seating-notice svg {
+  flex-shrink: 0;
+  color: var(--warning);
+}
+
+.seating-notice p {
+  flex: 1;
+  min-width: 200px;
+}
+
+.seating-notice button.secondary {
+  align-self: auto;
+}
+
+/* Sin mesa a la izquierda (fijo al desplazarse), mesas a la derecha */
+.seating {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 32px;
+}
+
+.unseated {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100svh - 32px);
+  overflow-y: auto;
+  gap: 10px;
+  padding: 16px;
+}
+
+.unseated-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.unseated-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.unseated .search-field {
+  max-width: none;
+  min-width: 0;
+}
+
+.unseated-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--success);
+  font-weight: 600;
+}
+
+.unseated-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Familia sin mesa: toda la fila es el botón para elegir su mesa */
+button.unseated-item {
+  width: 100%;
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font-weight: 400;
+  text-align: left;
+}
+
+button.unseated-item:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.unseated-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.unseated-meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.unseated-count {
+  flex-shrink: 0;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+button.unseated-more {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 14px;
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.table-card {
+  gap: 10px;
+  padding: 16px;
+}
+
+.table-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.table-count {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.table-count.over {
+  color: var(--danger);
+}
+
+.table-icons {
+  display: flex;
+  margin-right: -6px;
+}
+
+.table-icons .icon-btn {
+  padding: 6px;
+}
+
+.table-families {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Cada familia en la mesa: clic para cambiarla de mesa */
+button.table-family {
+  width: 100%;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  margin-inline: -8px;
+  box-sizing: content-box;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-h);
+  font-weight: 400;
+  text-align: left;
+}
+
+button.table-family:hover {
+  background: var(--code-bg);
+}
+
+.table-family-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.table-family-count {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.table-family-people {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.table-family-gone {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--warning);
+}
+
+.table-family.stale .table-family-name {
+  text-decoration: line-through;
+  color: var(--text);
+}
+
+button.table-add {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 14px;
+}
+
+/* Diálogo "¿En qué mesa van?" */
+.seat-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+label.seat-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.3fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+button.seat-toggle {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 14px;
+}
+
+/* Diálogo "Sentar en Mesa N" */
+.fill-search {
+  max-width: none;
+}
+
+.fill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+label.fill-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  cursor: pointer;
+}
+
+label.fill-item.on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.fill-item input[type='checkbox'] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.fill-item.on .rsvp-check {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.fill-item:has(input:focus-visible) .rsvp-check {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.fill-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-h);
+}
+
+.fill-meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.fill-count {
+  font-size: 14px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.modal-foot.fill-foot {
+  align-items: center;
+}
+
+.fill-total {
+  flex: 1;
+  font-size: 14px;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .seating {
+    grid-template-columns: 1fr;
+  }
+
+  .unseated {
+    position: static;
+    max-height: none;
+  }
+
+  .table-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Impresión: solo las mesas con su gente, para llevar al salón */
+@media print {
+  .app-header,
+  .page-head,
+  .seating-notice,
+  .unseated,
+  .table-icons,
+  .table-add,
+  .progress,
+  .error {
+    display: none !important;
+  }
+
+  .print-title {
+    display: block;
+    margin: 0 0 16px;
+  }
+
+  .seating {
+    display: block;
+  }
+
+  .table-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .table-card {
+    break-inside: avoid;
+  }
+
+  button.table-family {
+    padding: 2px 0;
+    margin: 0;
   }
 }

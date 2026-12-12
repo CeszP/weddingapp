@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { UserPlus } from 'lucide-react'
 import AccountMenu from '../components/AccountMenu'
@@ -18,6 +18,8 @@ export default function WeddingLayout() {
   // Subirlo vuelve a leer la boda (p. ej. tras cambiar el número de invitados desde el tablero)
   const [version, setVersion] = useState(0)
   const reloadWedding = () => setVersion((v) => v + 1)
+  const { pathname } = useLocation()
+  const navRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (!weddingId) return
@@ -38,6 +40,11 @@ export default function WeddingLayout() {
     }
   }, [weddingId, version])
 
+  // En celular las pestañas se deslizan: la activa siempre queda a la vista
+  useEffect(() => {
+    navRef.current?.querySelector('a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [pathname, wedding])
+
   if (error) return <p className="error">{error}</p>
   if (!wedding) return <p className="page-loading">Cargando boda...</p>
 
@@ -56,13 +63,14 @@ export default function WeddingLayout() {
             <UserPlus size={16} /> Compartir
           </button>
         </div>
-        <nav>
+        <nav ref={navRef}>
           <NavLink to={`/weddings/${weddingId}`} end>
             Tablero
           </NavLink>
           <NavLink to={`/weddings/${weddingId}/gastos`}>Gastos</NavLink>
           <NavLink to={`/weddings/${weddingId}/vencimientos`}>Vencimientos</NavLink>
           <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
+          <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
         </nav>
       </header>
 

@@ -104,6 +104,7 @@ export type Database = {
           rsvp_message: string | null
           rsvp_status: string
           sent_at: string | null
+          table_id: string | null
           token: string
           wedding_id: string
         }
@@ -121,6 +122,7 @@ export type Database = {
           rsvp_message?: string | null
           rsvp_status?: string
           sent_at?: string | null
+          table_id?: string | null
           token?: string
           wedding_id: string
         }
@@ -137,10 +139,18 @@ export type Database = {
           rsvp_message?: string | null
           rsvp_status?: string
           sent_at?: string | null
+          table_id?: string | null
           token?: string
           wedding_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "guest_groups_table_fk"
+            columns: ["wedding_id", "table_id"]
+            isOneToOne: false
+            referencedRelation: "seating_tables"
+            referencedColumns: ["wedding_id", "id"]
+          },
           {
             foreignKeyName: "guest_groups_wedding_id_fkey"
             columns: ["wedding_id"]
@@ -157,6 +167,7 @@ export type Database = {
           id: string
           name: string
           position: number
+          table_id: string | null
           wedding_id: string
         }
         ComputedFields: never
@@ -166,6 +177,7 @@ export type Database = {
           id?: string
           name: string
           position?: number
+          table_id?: string | null
           wedding_id: string
         }
         Update: {
@@ -174,6 +186,7 @@ export type Database = {
           id?: string
           name?: string
           position?: number
+          table_id?: string | null
           wedding_id?: string
         }
         Relationships: [
@@ -183,6 +196,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "guest_groups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guests_table_fk"
+            columns: ["wedding_id", "table_id"]
+            isOneToOne: false
+            referencedRelation: "seating_tables"
+            referencedColumns: ["wedding_id", "id"]
           },
           {
             foreignKeyName: "guests_wedding_id_fkey"
@@ -323,6 +343,42 @@ export type Database = {
           },
           {
             foreignKeyName: "payments_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seating_tables: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          position: number
+          seats: number
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          position?: number
+          seats?: number
+          wedding_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          position?: number
+          seats?: number
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seating_tables_wedding_id_fkey"
             columns: ["wedding_id"]
             isOneToOne: false
             referencedRelation: "weddings"

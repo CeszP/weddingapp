@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { Check, Copy, ExternalLink, Mail, Pencil, Plus, Search, Send, StickyNote, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { groupStatus, invitationUrl, statusBadge, statusLabel, whatsappLink } from '../lib/guests'
+import { fetchGroups, groupStatus, invitationUrl, statusBadge, statusLabel, whatsappLink } from '../lib/guests'
 import type { GroupStatus, GroupWithGuests } from '../lib/guests'
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -21,16 +21,6 @@ const filterOf: Record<GroupStatus, Filter> = {
   waiting: 'pending',
   attending: 'attending',
   declined: 'declined',
-}
-
-async function fetchGroups(weddingId: string) {
-  const { data, error } = await supabase
-    .from('guest_groups')
-    .select('*, guests(*)')
-    .eq('wedding_id', weddingId)
-    .order('name')
-    .order('position', { referencedTable: 'guests' })
-  return { groups: (data ?? []) as GroupWithGuests[], error: error?.message ?? null }
 }
 
 export default function Guests() {

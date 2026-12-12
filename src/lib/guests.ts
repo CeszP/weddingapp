@@ -1,8 +1,20 @@
+import { supabase } from './supabase'
 import type { Database } from './database.types'
 
 export type GuestGroup = Database['public']['Tables']['guest_groups']['Row']
 export type Guest = Database['public']['Tables']['guests']['Row']
 export type GroupWithGuests = GuestGroup & { guests: Guest[] }
+
+// Familias de la boda con sus personas, en orden
+export async function fetchGroups(weddingId: string) {
+  const { data, error } = await supabase
+    .from('guest_groups')
+    .select('*, guests(*)')
+    .eq('wedding_id', weddingId)
+    .order('name')
+    .order('position', { referencedTable: 'guests' })
+  return { groups: (data ?? []) as GroupWithGuests[], error: error?.message ?? null }
+}
 
 export type GroupStatus = 'unsent' | 'waiting' | 'attending' | 'declined'
 
