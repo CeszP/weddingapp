@@ -40,6 +40,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false
     async function load() {
       const [{ data, error }, upcomingRes, groupsRes] = await Promise.all([
         supabase
@@ -49,6 +50,7 @@ export default function Dashboard() {
         loadUpcoming(wedding),
         supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
       ])
+      if (cancelled) return
 
       if (error || upcomingRes.error || groupsRes.error) {
         setError(error?.message ?? upcomingRes.error ?? groupsRes.error?.message ?? null)
@@ -94,6 +96,32 @@ export default function Dashboard() {
       setTotals(sums)
     }
     load()
+
+    // En vivo: cuando una familia confirma se actualiza la tarjeta de invitados.
+    // Al regresar a la pestaña se vuelve a leer todo (la otra persona pudo registrar gastos o pagos).
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      timer = setTimeout(load, 300)
+    }
+    const channel = supabase
+      .channel(`dashboard-${wedding.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'guest_groups', filter: `wedding_id=eq.${wedding.id}` },
+        refresh,
+      )
+      .subscribe()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel)
+    }
   }, [wedding])
 
   if (error) return <p className="error">{error}</p>

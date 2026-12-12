@@ -92,7 +92,6 @@ function toRow(f: Form, weddingId: string) {
 export default function InvitationEditor() {
   const { wedding } = useOutletContext<WeddingContext>()
   const [form, setForm] = useState<Form | null>(null)
-  const [savedCover, setSavedCover] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -111,7 +110,6 @@ export default function InvitationEditor() {
         if (cancelled) return
         if (error) return setError(error.message)
         setForm(data ? toForm(data) : emptyForm)
-        setSavedCover(data?.cover_path ?? null)
       })
     return () => {
       cancelled = true
@@ -157,9 +155,11 @@ export default function InvitationEditor() {
     const { error } = await supabase.from('invitation_details').upsert(toRow(f, wedding.id))
     setSaving(false)
     if (error) return setError(error.message)
-    // La portada anterior ya no se usa: se borra para no ocupar espacio
-    if (savedCover && savedCover !== f.cover_path) await supabase.storage.from(COVERS_BUCKET).remove([savedCover])
-    setSavedCover(f.cover_path)
+    // Toda foto de la boda que no sea la portada guardada sobra (la anterior, o las que se
+    // subieron sin guardar): se borran para no ocupar espacio
+    const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id)
+    const unused = (files ?? []).map((o) => `${wedding.id}/${o.name}`).filter((p) => p !== f.cover_path)
+    if (unused.length) await supabase.storage.from(COVERS_BUCKET).remove(unused)
     setSaved(true)
   }
 
