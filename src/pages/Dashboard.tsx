@@ -7,6 +7,7 @@ import {
   CircleCheck,
   Heart,
   PartyPopper,
+  Plane,
   Plus,
   Receipt,
   TriangleAlert,
@@ -16,7 +17,7 @@ import {
 import { supabase } from '../lib/supabase'
 import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
-import { daysLabel, loadUpcoming, urgency } from '../lib/upcoming'
+import { daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { UpcomingRow } from '../lib/upcoming'
 import type { WeddingContext } from './WeddingLayout'
 
@@ -37,6 +38,7 @@ export default function Dashboard() {
   const [guests, setGuests] = useState<GuestStats | null>(null)
   const [upcoming, setUpcoming] = useState<UpcomingRow[]>([])
   const [itemCount, setItemCount] = useState(0)
+  const [trip, setTrip] = useState<TripStats | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function Dashboard() {
       const [{ data, error }, upcomingRes, groupsRes] = await Promise.all([
         supabase
           .from('item_totals')
-          .select('total, couple_share, covered, paid_by_couple, paid_by_third_party')
+          .select('total, couple_share, covered, paid_by_couple, paid_by_third_party, scope')
           .eq('wedding_id', wedding.id),
         loadUpcoming(wedding),
         supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
@@ -56,8 +58,16 @@ export default function Dashboard() {
         setError(error?.message ?? upcomingRes.error ?? groupsRes.error?.message ?? null)
         return
       }
+      // La luna de miel es un presupuesto aparte: no entra en los números de la boda
+      const weddingRows = (data ?? []).filter((r) => r.scope !== 'honeymoon')
+      const tripRows = (data ?? []).filter((r) => r.scope === 'honeymoon')
+      setTrip({
+        items: tripRows.length,
+        committed: tripRows.reduce((s, r) => s + (r.couple_share ?? 0), 0),
+        paid: tripRows.reduce((s, r) => s + (r.paid_by_couple ?? 0), 0),
+      })
       setUpcoming(upcomingRes.rows)
-      setItemCount(data?.length ?? 0)
+      setItemCount(weddingRows.length)
       setGuests(
         (groupsRes.data ?? []).reduce<GuestStats>(
           (acc, g) => {
@@ -73,7 +83,7 @@ export default function Dashboard() {
         ),
       )
 
-      const sums = (data ?? []).reduce<Totals>(
+      const sums = weddingRows.reduce<Totals>(
         (acc, row) => {
           const coupleShare = row.couple_share ?? 0
           const covered = row.covered ?? 0
@@ -276,7 +286,60 @@ export default function Dashboard() {
       {guests && guests.passes > 0 && (
         <GuestsCard guests={guests} estimate={wedding.guest_estimate} weddingId={wedding.id} onEstimateChange={applyEstimate} />
       )}
+
+      {trip && <HoneymoonCard trip={trip} wedding={wedding} money={money} />}
     </div>
+  )
+}
+
+type TripStats = { items: number; committed: number; paid: number }
+
+// Resumen del viaje: presupuesto aparte, con link a su pestaña
+function HoneymoonCard(props: { trip: TripStats; wedding: WeddingContext['wedding']; money: (n: number) => string }) {
+  const { trip, wedding, money } = props
+  const budget = wedding.honeymoon_budget ?? 0
+  const link = `/weddings/${wedding.id}/luna-de-miel`
+  const planned = trip.items > 0 || budget > 0 || wedding.honeymoon_destination
+
+  return (
+    <section className="card">
+      <header className="card-head">
+        <div className="icon-bubble icon-gold">
+          <Plane size={20} />
+        </div>
+        <div>
+          <h3>Luna de miel</h3>
+          <p className="card-caption">
+            {[wedding.honeymoon_destination, wedding.honeymoon_start && formatDate(wedding.honeymoon_start)]
+              .filter(Boolean)
+              .join(' · ') || 'Presupuesto aparte de la boda'}
+          </p>
+        </div>
+        {budget > 0 && <strong className="card-figure">{money(budget)}</strong>}
+      </header>
+      {planned ? (
+        <>
+          {budget > 0 && (
+            <Meter value={trip.committed} max={budget} tone={trip.committed > budget ? 'danger' : 'couple'} />
+          )}
+          <div className="card-foot">
+            <span>
+              Comprometido <strong>{money(trip.committed)}</strong> · Pagado <strong>{money(trip.paid)}</strong>
+            </span>
+            <Link to={link} className="card-link">
+              Ver luna de miel →
+            </Link>
+          </div>
+        </>
+      ) : (
+        <div className="card-foot">
+          <span>Aún no hay nada del viaje.</span>
+          <Link to={link} className="card-link">
+            Empezar a planearla →
+          </Link>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -356,12 +419,17 @@ function NextPayment(props: {
         <div>
           <h3>{status === 'overdue' ? 'Pago vencido' : 'Próximo pago'}</h3>
           <p className="card-caption">
-            <Link to={`/weddings/${weddingId}/gastos?gasto=${next.itemId}`} className="next-concept">
+            <Link to={itemLink(weddingId, next)} className="next-concept">
               {next.concept}
             </Link>
             <span className={`badge ${next.payerType === 'couple' ? 'badge-couple' : 'badge-third-party'}`}>
               {next.payerType === 'couple' ? 'Pareja' : (next.payerName ?? 'Tercero')}
             </span>
+            {next.honeymoon && (
+              <span className="badge badge-neutral">
+                <Plane size={12} aria-hidden /> Luna de miel
+              </span>
+            )}
           </p>
         </div>
         <strong className="card-figure">{money(next.amount)}</strong>

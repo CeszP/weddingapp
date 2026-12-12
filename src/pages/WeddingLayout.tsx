@@ -71,6 +71,7 @@ export default function WeddingLayout() {
           <NavLink to={`/weddings/${weddingId}/vencimientos`}>Vencimientos</NavLink>
           <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
           <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
+          <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>
         </nav>
       </header>
 

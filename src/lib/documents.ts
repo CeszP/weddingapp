@@ -1,0 +1,94 @@
+// Documentos de los gastos: contratos (con todas sus versiones), cotizaciones, recibos y
+// comprobantes de pago. Se guardan en un bucket privado; se abren con links temporales.
+import { supabase } from './supabase'
+import { compressImage } from './invitation'
+import type { Database } from './database.types'
+
+export type Attachment = Database['public']['Tables']['attachments']['Row']
+export type AttachmentKind = 'contract' | 'quote' | 'receipt' | 'other'
+
+export const DOCS_BUCKET = 'documents'
+const MAX_BYTES = 10 * 1024 * 1024
+
+export const kindLabels: Record<AttachmentKind, string> = {
+  contract: 'Contrato',
+  quote: 'Cotización',
+  receipt: 'Recibo o ticket',
+  other: 'Otro',
+}
+
+export const ACCEPT = 'image/*,application/pdf'
+
+// Fotos: se reducen (2000 px, WebP) para que se lean bien sin ocupar tanto. PDF: tal cual.
+async function prepare(file: File): Promise<{ blob: Blob; mime: string; ext: string }> {
+  if (file.type === 'application/pdf') return { blob: file, mime: file.type, ext: 'pdf' }
+  if (file.type.startsWith('image/')) {
+    try {
+      return { blob: await compressImage(file, 2000, 0.85), mime: 'image/webp', ext: 'webp' }
+    } catch {
+      throw new Error('No pudimos leer esa imagen. Prueba con una foto JPG o PNG, o con un PDF.')
+    }
+  }
+  throw new Error('Solo se pueden subir fotos o PDF.')
+}
+
+export async function uploadDocument(
+  file: File,
+  opts: { weddingId: string; itemId: string; kind: AttachmentKind; paymentId?: string | null; note?: string | null },
+) {
+  const { blob, mime, ext } = await prepare(file)
+  if (blob.size > MAX_BYTES) throw new Error('El archivo pesa más de 10 MB.')
+  const path = `${opts.weddingId}/${opts.itemId}/${crypto.randomUUID()}.${ext}`
+  const upload = await supabase.storage.from(DOCS_BUCKET).upload(path, blob, { contentType: mime })
+  if (upload.error) throw new Error(upload.error.message)
+  const { error } = await supabase.from('attachments').insert({
+    wedding_id: opts.weddingId,
+    item_id: opts.itemId,
+    payment_id: opts.paymentId ?? null,
+    kind: opts.kind,
+    name: file.name,
+    note: opts.note?.trim() || null,
+    path,
+    size: blob.size,
+    mime,
+  })
+  if (error) {
+    await supabase.storage.from(DOCS_BUCKET).remove([path])
+    throw new Error(error.message)
+  }
+}
+
+// Abre el archivo en otra pestaña con un link que dura 5 minutos. La pestaña se abre antes
+// de pedir el link: si se abre después de esperar, Safari la bloquea.
+export async function openDocument(a: Attachment) {
+  const win = window.open('', '_blank')
+  const { data, error } = await supabase.storage.from(DOCS_BUCKET).createSignedUrl(a.path, 300)
+  if (error || !data) {
+    win?.close()
+    return error?.message ?? 'No se pudo abrir el archivo.'
+  }
+  if (win) win.location.href = data.signedUrl
+  else window.location.href = data.signedUrl
+  return null
+}
+
+// Borra los archivos y sus registros
+export async function deleteDocuments(list: Attachment[]) {
+  if (!list.length) return null
+  const files = await supabase.storage.from(DOCS_BUCKET).remove(list.map((a) => a.path))
+  if (files.error) return files.error.message
+  const { error } = await supabase
+    .from('attachments')
+    .delete()
+    .in(
+      'id',
+      list.map((a) => a.id),
+    )
+  return error?.message ?? null
+}
+
+export function documentMeta(a: Attachment) {
+  const size = a.size ? (a.size > 1024 * 1024 ? `${(a.size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(a.size / 1024)} KB`) : null
+  const date = new Date(a.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+  return [date, size].filter(Boolean).join(' · ')
+}

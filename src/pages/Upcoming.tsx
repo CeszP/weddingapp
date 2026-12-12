@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { CalendarCheck, Check } from 'lucide-react'
+import { CalendarCheck, Check, Plane } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { daysUntil, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
-import { dateParts, daysLabel, loadUpcoming, urgency } from '../lib/upcoming'
+import { dateParts, daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { PayerType, UpcomingRow } from '../lib/upcoming'
 import ConfirmDialog from '../components/ConfirmDialog'
 import type { WeddingContext } from './WeddingLayout'
@@ -136,15 +136,18 @@ export default function Upcoming() {
               </div>
 
               <div className="upcoming-main">
-                <Link
-                  to={`/weddings/${wedding.id}/gastos?gasto=${r.itemId}`}
-                  className="upcoming-concept"
-                  title="Ver el gasto"
-                >
+                <Link to={itemLink(wedding.id, r)} className="upcoming-concept" title="Ver el gasto">
                   {r.concept}
                 </Link>
-                <span className={`badge ${r.payerType === 'couple' ? 'badge-couple' : 'badge-third-party'}`}>
-                  {r.payerType === 'couple' ? 'Pareja' : (r.payerName ?? 'Tercero')}
+                <span className="upcoming-tags">
+                  <span className={`badge ${r.payerType === 'couple' ? 'badge-couple' : 'badge-third-party'}`}>
+                    {r.payerType === 'couple' ? 'Pareja' : (r.payerName ?? 'Tercero')}
+                  </span>
+                  {r.honeymoon && (
+                    <span className="badge badge-neutral">
+                      <Plane size={12} aria-hidden /> Luna de miel
+                    </span>
+                  )}
                 </span>
               </div>
 

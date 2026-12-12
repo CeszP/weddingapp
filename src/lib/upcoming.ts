@@ -14,6 +14,12 @@ export type UpcomingRow = {
   due: string
   payerType: PayerType
   payerName: string | null
+  honeymoon: boolean // pago del viaje (sale junto con los de la boda, con su etiqueta)
+}
+
+// Dónde se ve el gasto de un vencimiento: Gastos o Luna de miel
+export function itemLink(weddingId: string, row: UpcomingRow) {
+  return `/weddings/${weddingId}/${row.honeymoon ? 'luna-de-miel' : 'gastos'}?gasto=${row.itemId}`
 }
 
 export const SOON_DAYS = 30
@@ -43,11 +49,12 @@ export function dateParts(d: string) {
 export async function loadUpcoming(wedding: {
   id: string
   event_date: string | null
+  honeymoon_start: string | null
 }): Promise<{ rows: UpcomingRow[]; error: string | null }> {
   const [itemsRes, totalsRes, paymentsRes] = await Promise.all([
     supabase
       .from('budget_items')
-      .select('id, concept, covered_by, settle_days_before_event')
+      .select('id, concept, covered_by, settle_days_before_event, scope')
       .eq('wedding_id', wedding.id),
     supabase
       .from('item_totals')
@@ -75,11 +82,13 @@ export async function loadUpcoming(wedding: {
       due: p.due_date!,
       payerType: p.payer_type === 'third_party' ? 'third_party' : 'couple',
       payerName: p.paid_by,
+      honeymoon: itemById.get(p.item_id)?.scope === 'honeymoon',
     }))
 
-  // 2) Liquidación calculada por "liquidar N días antes", separada en pareja / tercero
+  // 2) Liquidación calculada por "liquidar N días antes" (de la boda o del viaje), separada en pareja / tercero
   for (const item of items) {
-    const due = liquidationDate(item.settle_days_before_event, wedding.event_date)
+    const honeymoon = item.scope === 'honeymoon'
+    const due = liquidationDate(item.settle_days_before_event, honeymoon ? wedding.honeymoon_start : wedding.event_date)
     if (!due) continue
     // Lo ya agendado (pendiente) se descuenta; la liquidación es lo que quede
     const itemPending = pending.filter((p) => p.item_id === item.id)
@@ -90,7 +99,7 @@ export async function loadUpcoming(wedding: {
     const coupleLeft = (t?.couple_share ?? 0) - (t?.paid_by_couple ?? 0) - scheduled('couple')
     const thirdLeft = (t?.covered ?? 0) - (t?.paid_by_third_party ?? 0) - scheduled('third_party')
 
-    const base = { itemId: item.id, paymentId: null, concept: item.concept, due }
+    const base = { itemId: item.id, paymentId: null, concept: item.concept, due, honeymoon }
     if (coupleLeft > 0)
       rows.push({ ...base, key: `liq-c-${item.id}`, amount: coupleLeft, payerType: 'couple', payerName: null })
     if (thirdLeft > 0)
