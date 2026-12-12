@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Navigate, useOutletContext } from 'react-router-dom'
 import { CircleCheck, Pencil, Plane, TriangleAlert } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { daysUntil, formatDate } from '../lib/dates'
@@ -30,7 +30,7 @@ function tripDates(start: string | null, end: string | null) {
 }
 
 export default function Honeymoon() {
-  const { wedding, reloadWedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
   const [totals, setTotals] = useState<ItemTotal[] | null>(null)
   const [editing, setEditing] = useState(false)
   const [input, setInput] = useState<TripInput>({ destination: '', start: '', end: '', budget: '' })
@@ -46,6 +46,9 @@ export default function Honeymoon() {
   const margin = budget - committed
   const dates = tripDates(wedding.honeymoon_start, wedding.honeymoon_end)
   const hasInfo = !!(wedding.honeymoon_destination || wedding.honeymoon_start || budget)
+
+  // La luna de miel es solo de la pareja
+  if (access.role !== 'couple') return <Navigate to={`/weddings/${wedding.id}`} replace />
 
   function openEdit() {
     setError(null)
@@ -63,14 +66,14 @@ export default function Honeymoon() {
     setError(null)
     setSaving(true)
     const { error } = await supabase
-      .from('weddings')
+      .from('wedding_private')
       .update({
         honeymoon_destination: input.destination.trim() || null,
         honeymoon_start: input.start || null,
         honeymoon_end: input.end || null,
         honeymoon_budget: input.budget ? Number(input.budget) : null,
       })
-      .eq('id', wedding.id)
+      .eq('wedding_id', wedding.id)
     setSaving(false)
     if (error) return setError(error.message)
     setEditing(false)

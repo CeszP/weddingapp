@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import { UserPlus } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Briefcase, UserPlus } from 'lucide-react'
 import AccountMenu from '../components/AccountMenu'
 import PeopleDialog from '../components/PeopleDialog'
-import type { Database } from '../lib/database.types'
+import { useAuth } from '../lib/useAuth'
+import { loadWedding } from '../lib/roles'
+import type { Access, Wedding } from '../lib/roles'
 
-type Wedding = Database['public']['Tables']['weddings']['Row']
-
-export type WeddingContext = { wedding: Wedding; reloadWedding: () => void }
+export type WeddingContext = { wedding: Wedding; access: Access; reloadWedding: () => void }
 
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
-  const [wedding, setWedding] = useState<Wedding | null>(null)
+  const { user } = useAuth()
+  const [data, setData] = useState<{ wedding: Wedding; access: Access } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [showPeople, setShowPeople] = useState(false)
+  // ?invitar=1 (recién creada por un planner): abrir directo el link para la pareja
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [showPeople, setShowPeople] = useState(() => searchParams.get('invitar') === '1')
   // Subirlo vuelve a leer la boda (p. ej. tras cambiar el número de invitados desde el tablero)
   const [version, setVersion] = useState(0)
   const reloadWedding = () => setVersion((v) => v + 1)
@@ -22,31 +24,31 @@ export default function WeddingLayout() {
   const navRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    if (!weddingId) return
+    if (searchParams.get('invitar') === '1') setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (!weddingId || !user) return
     // Si cambian de boda antes de que llegue la respuesta, se ignora la anterior
     let cancelled = false
-    supabase
-      .from('weddings')
-      .select('*')
-      .eq('id', weddingId)
-      .single()
-      .then(({ data, error }) => {
-        if (cancelled) return
-        if (error) setError(error.message)
-        else setWedding(data)
-      })
+    loadWedding(weddingId, user.id).then((res) => {
+      if (cancelled) return
+      if ('error' in res) setError(res.error)
+      else setData(res)
+    })
     return () => {
       cancelled = true
     }
-  }, [weddingId, version])
+  }, [weddingId, user, version])
 
   // En celular las pestañas se deslizan: la activa siempre queda a la vista
   useEffect(() => {
     navRef.current?.querySelector('a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [pathname, wedding])
+  }, [pathname, data])
 
   if (error) return <p className="error">{error}</p>
-  if (!wedding) return <p className="page-loading">Cargando boda...</p>
+  if (!data) return <p className="page-loading">Cargando boda...</p>
+  const { wedding, access } = data
 
   return (
     <div className="wedding-layout">
@@ -58,7 +60,17 @@ export default function WeddingLayout() {
           <AccountMenu />
         </div>
         <div className="title-row">
-          <h1>{wedding.name}</h1>
+          <div className="title-block">
+            <h1>{wedding.name}</h1>
+            {access.plannerName && (
+              <p className="wedding-subline">
+                <Briefcase size={14} aria-hidden />
+                {access.role === 'planner'
+                  ? `La organizas como ${access.plannerName}`
+                  : `Organiza ${access.plannerName}`}
+              </p>
+            )}
+          </div>
           <button type="button" className="secondary btn-icon" onClick={() => setShowPeople(true)}>
             <UserPlus size={16} /> Compartir
           </button>
@@ -71,15 +83,22 @@ export default function WeddingLayout() {
           <NavLink to={`/weddings/${weddingId}/vencimientos`}>Vencimientos</NavLink>
           <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
           <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
-          <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>
+          {/* La luna de miel es solo de la pareja */}
+          {access.role === 'couple' && <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>}
         </nav>
       </header>
 
       <main className="app-main">
-        <Outlet context={{ wedding, reloadWedding } satisfies WeddingContext} />
+        <Outlet context={{ wedding, access, reloadWedding } satisfies WeddingContext} />
       </main>
 
-      <PeopleDialog open={showPeople} onClose={() => setShowPeople(false)} wedding={wedding} />
+      <PeopleDialog
+        open={showPeople}
+        onClose={() => setShowPeople(false)}
+        wedding={wedding}
+        access={access}
+        onChanged={reloadWedding}
+      />
     </div>
   )
 }

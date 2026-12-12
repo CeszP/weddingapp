@@ -124,10 +124,12 @@ export type Database = {
           covered_by: string | null
           id: string
           notes: string | null
+          owner: string
           pricing_model: string
           scope: string
           service_date: string | null
           settle_days_before_event: number | null
+          share_amounts: boolean
           vendor: string | null
           wedding_id: string
         }
@@ -141,10 +143,12 @@ export type Database = {
           covered_by?: string | null
           id?: string
           notes?: string | null
+          owner?: string
           pricing_model?: string
           scope?: string
           service_date?: string | null
           settle_days_before_event?: number | null
+          share_amounts?: boolean
           vendor?: string | null
           wedding_id: string
         }
@@ -157,10 +161,12 @@ export type Database = {
           covered_by?: string | null
           id?: string
           notes?: string | null
+          owner?: string
           pricing_model?: string
           scope?: string
           service_date?: string | null
           settle_days_before_event?: number | null
+          share_amounts?: boolean
           vendor?: string | null
           wedding_id?: string
         }
@@ -473,6 +479,69 @@ export type Database = {
           },
         ]
       }
+      planner_item_costs: {
+        Row: {
+          internal_cost: number | null
+          item_id: string
+          updated_at: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          internal_cost?: number | null
+          item_id: string
+          updated_at?: string
+          wedding_id: string
+        }
+        Update: {
+          internal_cost?: number | null
+          item_id?: string
+          updated_at?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_item_costs_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: true
+            referencedRelation: "budget_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planner_item_costs_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: true
+            referencedRelation: "item_totals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planner_item_costs_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planner_profiles: {
+        Row: {
+          business_name: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_name: string
+          created_at?: string
+          user_id?: string
+        }
+        Update: {
+          business_name?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       seating_tables: {
         Row: {
           created_at: string
@@ -517,6 +586,7 @@ export type Database = {
           created_by: string
           expires_at: string
           id: string
+          role: string
           token: string
           wedding_id: string
         }
@@ -528,6 +598,7 @@ export type Database = {
           created_by?: string
           expires_at?: string
           id?: string
+          role?: string
           token?: string
           wedding_id: string
         }
@@ -538,6 +609,7 @@ export type Database = {
           created_by?: string
           expires_at?: string
           id?: string
+          role?: string
           token?: string
           wedding_id?: string
         }
@@ -578,6 +650,45 @@ export type Database = {
           },
         ]
       }
+      wedding_private: {
+        Row: {
+          honeymoon_budget: number | null
+          honeymoon_destination: string | null
+          honeymoon_end: string | null
+          honeymoon_start: string | null
+          share_budget: boolean
+          total_budget: number | null
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          honeymoon_budget?: number | null
+          honeymoon_destination?: string | null
+          honeymoon_end?: string | null
+          honeymoon_start?: string | null
+          share_budget?: boolean
+          total_budget?: number | null
+          wedding_id: string
+        }
+        Update: {
+          honeymoon_budget?: number | null
+          honeymoon_destination?: string | null
+          honeymoon_end?: string | null
+          honeymoon_start?: string | null
+          share_budget?: boolean
+          total_budget?: number | null
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_private_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: true
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weddings: {
         Row: {
           created_at: string | null
@@ -591,6 +702,7 @@ export type Database = {
           honeymoon_start: string | null
           id: string
           name: string
+          planner_id: string | null
           total_budget: number | null
         }
         ComputedFields: never
@@ -606,6 +718,7 @@ export type Database = {
           honeymoon_start?: string | null
           id?: string
           name: string
+          planner_id?: string | null
           total_budget?: number | null
         }
         Update: {
@@ -620,6 +733,7 @@ export type Database = {
           honeymoon_start?: string | null
           id?: string
           name?: string
+          planner_id?: string | null
           total_budget?: number | null
         }
         Relationships: []
@@ -656,18 +770,39 @@ export type Database = {
     Functions: {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
-      create_wedding_invite: { Args: { w: string }; Returns: string }
+      can_manage: { Args: { w: string }; Returns: boolean }
+      couple_items_overview: {
+        Args: { w: string }
+        Returns: {
+          category: string
+          concept: string
+          id: string
+          service_date: string
+          vendor: string
+        }[]
+      }
+      create_wedding_invite: {
+        Args: { p_role?: string; w: string }
+        Returns: string
+      }
       get_invitation: { Args: { p_token: string }; Returns: Json }
+      has_couple: { Args: { w: string }; Returns: boolean }
+      has_members: { Args: { w: string }; Returns: boolean }
       invite_info: {
         Args: { p_token: string }
         Returns: {
+          planner_name: string
+          role: string
           status: string
           wedding_id: string
           wedding_name: string
         }[]
       }
+      is_couple: { Args: { w: string }; Returns: boolean }
       is_member: { Args: { w: string }; Returns: boolean }
-      is_owner: { Args: { w: string }; Returns: boolean }
+      is_planner: { Args: { w: string }; Returns: boolean }
+      item_access: { Args: { item: string }; Returns: string }
+      shared_budget: { Args: { w: string }; Returns: number }
       submit_rsvp: {
         Args: { p_guests: Json; p_message: string; p_token: string }
         Returns: undefined
@@ -676,6 +811,7 @@ export type Database = {
         Args: { w: string }
         Returns: {
           email: string
+          is_creator: boolean
           role: string
           user_id: string
         }[]

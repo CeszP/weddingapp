@@ -3169,3 +3169,177 @@ button.link.danger-link {
     margin: 0;
   }
 }
+
+/* Roles: pareja y wedding planner ------------------------------------------------ */
+.title-block {
+  min-width: 0;
+}
+
+.title-block h1 {
+  margin-bottom: 4px;
+}
+
+.wedding-subline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.app-header > h1 + .wedding-subline {
+  margin-top: -8px;
+}
+
+.badge-planner {
+  background: var(--gold-bg);
+  color: var(--gold);
+}
+
+.wedding-card-days {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planner-cta {
+  margin: 28px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.planner-cta button.link {
+  padding: 0;
+  font-size: inherit;
+}
+
+.planner-perks {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.leave-row {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.leave-row button.link {
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Casilla con texto de apoyo (p. ej. compartir montos con el planner) */
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.check-row small {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* Aviso de quién administra un gasto o qué ve el planner */
+.readonly-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.readonly-note svg {
+  flex-shrink: 0;
+}
+
+/* Costo y margen del planner: solo él los ve */
+.mini-stat-private {
+  border-style: dashed;
+  border-color: var(--gold);
+}
+
+.mini-stat-private span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.private-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 14px;
+}
+
+.private-row strong {
+  color: var(--text-h);
+}
+
+/* Gastos privados de la pareja que ve el planner (sin montos) */
+.couple-items {
+  margin-top: 20px;
+}
+
+.couple-items-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.couple-items-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+.couple-items-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.couple-items-list strong {
+  color: var(--text-h);
+}
+
+.couple-items-list span {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.check-row label {
+  display: block;
+  cursor: pointer;
+}

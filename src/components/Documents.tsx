@@ -60,6 +60,7 @@ export function ItemDocuments({
   docs,
   defaultKind,
   onChanged,
+  readOnly = false,
 }: {
   weddingId: string
   itemId: string
@@ -67,6 +68,8 @@ export function ItemDocuments({
   docs: Attachment[]
   defaultKind: (hasContract: boolean) => AttachmentKind
   onChanged: () => void
+  /** Solo abrir: el gasto es de otra persona (p. ej. del planner) */
+  readOnly?: boolean
 }) {
   const [uploadOpen, setUploadOpen] = useState(false)
   const [deleting, setDeleting] = useState<Attachment | null>(null)
@@ -102,17 +105,19 @@ export function ItemDocuments({
         </span>
         <span className="doc-meta">{[a.note, documentMeta(a)].filter(Boolean).join(' · ')}</span>
       </button>
-      <button
-        type="button"
-        className="icon-btn"
-        title="Borrar documento"
-        onClick={() => {
-          setError(null)
-          setDeleting(a)
-        }}
-      >
-        <Trash2 size={16} />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="icon-btn"
+          title="Borrar documento"
+          onClick={() => {
+            setError(null)
+            setDeleting(a)
+          }}
+        >
+          <Trash2 size={16} />
+        </button>
+      )}
     </li>
   )
 
@@ -120,19 +125,23 @@ export function ItemDocuments({
     <div className="documents">
       <div className="payments-head">
         <h4>Documentos</h4>
-        <button
-          type="button"
-          className="secondary btn-icon btn-sm"
-          onClick={() => {
-            setError(null)
-            setUploadOpen(true)
-          }}
-        >
-          <Upload size={16} /> Subir documento
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="secondary btn-icon btn-sm"
+            onClick={() => {
+              setError(null)
+              setUploadOpen(true)
+            }}
+          >
+            <Upload size={16} /> Subir documento
+          </button>
+        )}
       </div>
       {docs.length === 0 ? (
-        <p className="empty-hint">Sube el contrato, cotizaciones o recibos para tenerlos siempre a la mano.</p>
+        <p className="empty-hint">
+          {readOnly ? 'Sin documentos.' : 'Sube el contrato, cotizaciones o recibos para tenerlos siempre a la mano.'}
+        </p>
       ) : (
         <ul className="doc-list">
           {contracts.map((a, i) =>

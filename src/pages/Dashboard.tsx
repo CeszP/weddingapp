@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import {
+  Briefcase,
   CalendarClock,
   CalendarHeart,
   CircleCheck,
   Heart,
   PartyPopper,
+  Pencil,
   Plane,
   Plus,
   Receipt,
@@ -19,8 +21,8 @@ import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 import { daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { UpcomingRow } from '../lib/upcoming'
+import Modal from '../components/Modal'
 import type { WeddingContext } from './WeddingLayout'
-
 
 type Totals = {
   cost: number
@@ -32,32 +34,66 @@ type Totals = {
   pendingThirdParty: number
 }
 
+// Servicios del planner: lo contratado, cobrado y por cobrar (y su costo, solo para él)
+type PlannerTotals = { items: number; contracted: number; collected: number; pending: number; cost: number | null }
+
 export default function Dashboard() {
-  const { wedding, reloadWedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
+  const planner = access.role === 'planner'
   const [totals, setTotals] = useState<Totals | null>(null)
   const [guests, setGuests] = useState<GuestStats | null>(null)
   const [upcoming, setUpcoming] = useState<UpcomingRow[]>([])
   const [itemCount, setItemCount] = useState(0)
   const [trip, setTrip] = useState<TripStats | null>(null)
+  const [plannerTotals, setPlannerTotals] = useState<PlannerTotals | null>(null)
+  const [sharedBudget, setSharedBudget] = useState<number | null>(null)
+  const [editingBudget, setEditingBudget] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const [{ data, error }, upcomingRes, groupsRes] = await Promise.all([
+      const [{ data, error }, upcomingRes, groupsRes, itemsRes, costsRes, budgetRes] = await Promise.all([
         supabase
           .from('item_totals')
-          .select('total, couple_share, covered, paid_by_couple, paid_by_third_party, scope')
+          .select('id, total, couple_share, covered, paid, paid_by_couple, paid_by_third_party, scope')
           .eq('wedding_id', wedding.id),
         loadUpcoming(wedding),
         supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
+        supabase.from('budget_items').select('id, owner, pricing_model').eq('wedding_id', wedding.id),
+        planner
+          ? supabase.from('planner_item_costs').select('item_id, internal_cost').eq('wedding_id', wedding.id)
+          : Promise.resolve({ data: [], error: null }),
+        planner ? supabase.rpc('shared_budget', { w: wedding.id }) : Promise.resolve({ data: null, error: null }),
       ])
       if (cancelled) return
 
-      if (error || upcomingRes.error || groupsRes.error) {
-        setError(error?.message ?? upcomingRes.error ?? groupsRes.error?.message ?? null)
+      const firstError = error ?? groupsRes.error ?? itemsRes.error ?? costsRes.error ?? budgetRes.error
+      if (firstError || upcomingRes.error) {
+        setError(firstError?.message ?? upcomingRes.error ?? null)
         return
       }
+      setSharedBudget(budgetRes.data ?? null)
+
+      const itemById = new Map((itemsRes.data ?? []).map((i) => [i.id, i]))
+      const costById = new Map((costsRes.data ?? []).map((c) => [c.item_id, c.internal_cost]))
+      const plannerRows = (data ?? []).filter(
+        (r) => r.scope !== 'honeymoon' && itemById.get(r.id ?? '')?.owner === 'planner',
+      )
+      let cost: number | null = null
+      for (const r of plannerRows) {
+        const unit = costById.get(r.id ?? '')
+        if (unit == null) continue
+        const perGuest = itemById.get(r.id ?? '')?.pricing_model === 'per_guest'
+        cost = (cost ?? 0) + (perGuest ? unit * (wedding.guest_estimate ?? 0) : unit)
+      }
+      setPlannerTotals({
+        items: plannerRows.length,
+        contracted: plannerRows.reduce((s, r) => s + (r.total ?? 0), 0),
+        collected: plannerRows.reduce((s, r) => s + (r.paid ?? 0), 0),
+        pending: plannerRows.reduce((s, r) => s + Math.max((r.total ?? 0) - (r.paid ?? 0), 0), 0),
+        cost,
+      })
       // La luna de miel es un presupuesto aparte: no entra en los números de la boda
       const weddingRows = (data ?? []).filter((r) => r.scope !== 'honeymoon')
       const tripRows = (data ?? []).filter((r) => r.scope === 'honeymoon')
@@ -101,7 +137,15 @@ export default function Dashboard() {
             pendingThirdParty: acc.pendingThirdParty + Math.max(covered - paidByThirdParty, 0),
           }
         },
-        { cost: 0, coupleShare: 0, covered: 0, paidByCouple: 0, paidByThirdParty: 0, pendingCouple: 0, pendingThirdParty: 0 },
+        {
+          cost: 0,
+          coupleShare: 0,
+          covered: 0,
+          paidByCouple: 0,
+          paidByThirdParty: 0,
+          pendingCouple: 0,
+          pendingThirdParty: 0,
+        },
       )
       setTotals(sums)
     }
@@ -132,7 +176,7 @@ export default function Dashboard() {
       document.removeEventListener('visibilitychange', onVisible)
       supabase.removeChannel(channel)
     }
-  }, [wedding])
+  }, [wedding, planner])
 
   if (error) return <p className="error">{error}</p>
   if (!totals) return <p className="page-loading">Calculando...</p>
@@ -140,6 +184,7 @@ export default function Dashboard() {
   const currency = wedding.currency
   const money = (n: number) => formatMoney(n, currency)
   const budget = wedding.total_budget ?? 0
+  const hasBudget = budget > 0
   const margin = budget - totals.coupleShare
   const overBudget = margin < 0
   const days = wedding.event_date ? daysUntil(wedding.event_date) : null
@@ -173,121 +218,208 @@ export default function Dashboard() {
         </section>
       )}
 
-      {next && <NextPayment next={next} total={upcoming.length} weddingId={wedding.id} money={money} />}
+      {next && (
+        <NextPayment next={next} total={upcoming.length} weddingId={wedding.id} money={money} collecting={planner} />
+      )}
 
-      <section className="card">
-        <header className="card-head">
-          <div className="icon-bubble icon-gold">
-            <Wallet size={20} />
-          </div>
-          <div>
-            <h3>Presupuesto de la pareja</h3>
-            <p className="card-caption">Lo que planearon gastar de su bolsa</p>
-          </div>
-          <strong className="card-figure">{money(budget)}</strong>
-        </header>
-        <Meter value={totals.coupleShare} max={budget} tone={overBudget ? 'danger' : 'couple'} />
-        <div className="card-foot">
-          <span>
-            Les toca <strong>{money(totals.coupleShare)}</strong>
-            {budget > 0 && ` (${Math.round((totals.coupleShare / budget) * 100)}%)`}
-          </span>
-          <span className={`status ${overBudget ? 'status-danger' : 'status-ok'}`}>
-            {overBudget ? <TriangleAlert size={16} /> : <CircleCheck size={16} />}
-            {overBudget ? `Se pasan por ${money(-margin)}` : `Margen: ${money(margin)}`}
-          </span>
-        </div>
-      </section>
-
-      {itemCount === 0 ? (
-        <section className="card empty-state">
-          <div className="icon-bubble icon-couple">
-            <Receipt size={22} />
-          </div>
-          <h3>Agrega tu primer gasto</h3>
-          <p className="card-caption">
-            Con cada gasto (salón, misa, música...) aquí verás cuánto les toca, cuánto llevan pagado y lo que falta.
-          </p>
-          <Link to={`/weddings/${wedding.id}/gastos?nuevo=1`} className="button-link btn-icon">
-            <Plus size={18} /> Agregar gasto
-          </Link>
-        </section>
-      ) : (
+      {planner && plannerTotals && (
         <>
-      {/* Sin terceros, su tarjeta solo mostraría ceros: la pareja ocupa toda la fila */}
-      <div className="dash-row">
-        <PayerCard
-          icon={<Heart size={20} />}
-          tone="couple"
-          title="La pareja"
-          caption="Su parte de los gastos"
-          pending={totals.pendingCouple}
-          paid={totals.paidByCouple}
-          share={totals.coupleShare}
-          money={money}
-        />
-        {totals.covered > 0 && (
-          <PayerCard
-            icon={<Users size={20} />}
-            tone="third"
-            title="Terceros"
-            caption="Lo que prometieron padrinos y familia"
-            pending={totals.pendingThirdParty}
-            paid={totals.paidByThirdParty}
-            share={totals.covered}
-            money={money}
-          />
-        )}
-      </div>
+          <PlannerCard totals={plannerTotals} weddingId={wedding.id} money={money} asPlanner />
+          {sharedBudget !== null && (
+            <section className="card">
+              <header className="card-head">
+                <div className="icon-bubble icon-gold">
+                  <Wallet size={20} />
+                </div>
+                <div>
+                  <h3>Presupuesto de la pareja</h3>
+                  <p className="card-caption">Te lo compartieron para planear juntos</p>
+                </div>
+                <strong className="card-figure">{money(sharedBudget)}</strong>
+              </header>
+              <Meter
+                value={plannerTotals.contracted}
+                max={sharedBudget}
+                tone={plannerTotals.contracted > sharedBudget ? 'danger' : 'couple'}
+              />
+              <div className="card-foot">
+                <span>
+                  Tus servicios ocupan <strong>{money(plannerTotals.contracted)}</strong>
+                  {sharedBudget > 0 && ` (${Math.round((plannerTotals.contracted / sharedBudget) * 100)}%)`}
+                </span>
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
-      <section className="card">
-        <header className="card-head">
-          <div className="icon-bubble icon-neutral">
-            <Receipt size={20} />
-          </div>
-          <div>
-            <h3>Costo total de la boda</h3>
-            <p className="card-caption">Todos los gastos, sin importar quién los paga</p>
-          </div>
-          <strong className="card-figure">{money(totals.cost)}</strong>
-        </header>
-        {totals.cost > 0 && (
-          <>
-            <div className="split-bar" role="img" aria-label="Reparto del costo total entre pareja y terceros">
-              {totals.coupleShare > 0 && (
-                <div
-                  className="split-couple"
-                  style={{ flexGrow: totals.coupleShare }}
-                  title={`Pareja: ${money(totals.coupleShare)}`}
+      {!planner && (
+        <>
+          <section className="card">
+            <header className="card-head">
+              <div className="icon-bubble icon-gold">
+                <Wallet size={20} />
+              </div>
+              <div>
+                <h3>Presupuesto de la pareja</h3>
+                <p className="card-caption">
+                  {access.plannerName
+                    ? wedding.share_budget
+                      ? `Lo que planearon gastar · compartido con ${access.plannerName}`
+                      : 'Lo que planearon gastar · privado'
+                    : 'Lo que planearon gastar de su bolsa'}
+                </p>
+              </div>
+              {hasBudget && <strong className="card-figure">{money(budget)}</strong>}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEditingBudget(true)}
+                aria-label="Editar presupuesto"
+                title="Editar presupuesto"
+              >
+                <Pencil size={16} />
+              </button>
+            </header>
+            {hasBudget ? (
+              <>
+                <Meter value={totals.coupleShare} max={budget} tone={overBudget ? 'danger' : 'couple'} />
+                <div className="card-foot">
+                  <span>
+                    Les toca <strong>{money(totals.coupleShare)}</strong>
+                    {` (${Math.round((totals.coupleShare / budget) * 100)}%)`}
+                  </span>
+                  <span className={`status ${overBudget ? 'status-danger' : 'status-ok'}`}>
+                    {overBudget ? <TriangleAlert size={16} /> : <CircleCheck size={16} />}
+                    {overBudget ? `Se pasan por ${money(-margin)}` : `Margen: ${money(margin)}`}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="card-foot">
+                <span>
+                  Les toca <strong>{money(totals.coupleShare)}</strong>. Definan cuánto quieren gastar para ver su
+                  margen.
+                </span>
+                <button type="button" className="link card-link" onClick={() => setEditingBudget(true)}>
+                  Definir presupuesto →
+                </button>
+              </div>
+            )}
+          </section>
+
+          {itemCount === 0 ? (
+            <section className="card empty-state">
+              <div className="icon-bubble icon-couple">
+                <Receipt size={22} />
+              </div>
+              <h3>Agrega tu primer gasto</h3>
+              <p className="card-caption">
+                Con cada gasto (salón, misa, música...) aquí verás cuánto les toca, cuánto llevan pagado y lo que falta.
+              </p>
+              <Link to={`/weddings/${wedding.id}/gastos?nuevo=1`} className="button-link btn-icon">
+                <Plus size={18} /> Agregar gasto
+              </Link>
+            </section>
+          ) : (
+            <>
+              {/* Sin terceros, su tarjeta solo mostraría ceros: la pareja ocupa toda la fila */}
+              <div className="dash-row">
+                <PayerCard
+                  icon={<Heart size={20} />}
+                  tone="couple"
+                  title="La pareja"
+                  caption="Su parte de los gastos"
+                  pending={totals.pendingCouple}
+                  paid={totals.paidByCouple}
+                  share={totals.coupleShare}
+                  money={money}
                 />
-              )}
-              {totals.covered > 0 && (
-                <div
-                  className="split-third"
-                  style={{ flexGrow: totals.covered }}
-                  title={`Terceros: ${money(totals.covered)}`}
-                />
-              )}
-            </div>
-            <div className="legend">
-              <span>
-                <i className="swatch swatch-couple" /> Pareja <strong>{money(totals.coupleShare)}</strong>
-              </span>
-              <span>
-                <i className="swatch swatch-third" /> Terceros <strong>{money(totals.covered)}</strong>
-              </span>
-            </div>
-          </>
-        )}
-      </section>
+                {totals.covered > 0 && (
+                  <PayerCard
+                    icon={<Users size={20} />}
+                    tone="third"
+                    title="Terceros"
+                    caption="Lo que prometieron padrinos y familia"
+                    pending={totals.pendingThirdParty}
+                    paid={totals.paidByThirdParty}
+                    share={totals.covered}
+                    money={money}
+                  />
+                )}
+              </div>
+
+              <section className="card">
+                <header className="card-head">
+                  <div className="icon-bubble icon-neutral">
+                    <Receipt size={20} />
+                  </div>
+                  <div>
+                    <h3>Costo total de la boda</h3>
+                    <p className="card-caption">Todos los gastos, sin importar quién los paga</p>
+                  </div>
+                  <strong className="card-figure">{money(totals.cost)}</strong>
+                </header>
+                {totals.cost > 0 && (
+                  <>
+                    <div className="split-bar" role="img" aria-label="Reparto del costo total entre pareja y terceros">
+                      {totals.coupleShare > 0 && (
+                        <div
+                          className="split-couple"
+                          style={{ flexGrow: totals.coupleShare }}
+                          title={`Pareja: ${money(totals.coupleShare)}`}
+                        />
+                      )}
+                      {totals.covered > 0 && (
+                        <div
+                          className="split-third"
+                          style={{ flexGrow: totals.covered }}
+                          title={`Terceros: ${money(totals.covered)}`}
+                        />
+                      )}
+                    </div>
+                    <div className="legend">
+                      <span>
+                        <i className="swatch swatch-couple" /> Pareja <strong>{money(totals.coupleShare)}</strong>
+                      </span>
+                      <span>
+                        <i className="swatch swatch-third" /> Terceros <strong>{money(totals.covered)}</strong>
+                      </span>
+                    </div>
+                  </>
+                )}
+              </section>
+            </>
+          )}
+
+          {access.plannerName && plannerTotals && plannerTotals.items > 0 && (
+            <PlannerCard totals={plannerTotals} weddingId={wedding.id} money={money} plannerName={access.plannerName} />
+          )}
         </>
       )}
 
       {guests && guests.passes > 0 && (
-        <GuestsCard guests={guests} estimate={wedding.guest_estimate} weddingId={wedding.id} onEstimateChange={applyEstimate} />
+        <GuestsCard
+          guests={guests}
+          estimate={wedding.guest_estimate}
+          weddingId={wedding.id}
+          onEstimateChange={access.canManage ? applyEstimate : undefined}
+        />
       )}
 
-      {trip && <HoneymoonCard trip={trip} wedding={wedding} money={money} />}
+      {!planner && trip && <HoneymoonCard trip={trip} wedding={wedding} money={money} />}
+
+      <Modal open={editingBudget} onClose={() => setEditingBudget(false)} title="Presupuesto de la pareja">
+        <BudgetForm
+          wedding={wedding}
+          plannerName={access.plannerName}
+          onCancel={() => setEditingBudget(false)}
+          onSaved={() => {
+            setEditingBudget(false)
+            reloadWedding()
+          }}
+        />
+      </Modal>
     </div>
   )
 }
@@ -349,7 +481,8 @@ function GuestsCard(props: {
   guests: GuestStats
   estimate: number | null
   weddingId: string
-  onEstimateChange: (n: number) => void
+  /** Solo quien organiza cambia con cuántos invitados se calcula */
+  onEstimateChange?: (n: number) => void
 }) {
   const { guests, estimate, weddingId, onEstimateChange } = props
   // La pareja decide con qué número se calculan los gastos por invitado
@@ -382,7 +515,7 @@ function GuestsCard(props: {
           Ver invitados →
         </Link>
       </div>
-      {options.length > 0 && (
+      {onEstimateChange && options.length > 0 && (
         <div className="estimate-row">
           <span>
             Los gastos por invitado se calculan con <strong>{estimate ?? 0}</strong> invitados.
@@ -405,8 +538,10 @@ function NextPayment(props: {
   total: number
   weddingId: string
   money: (n: number) => string
+  /** Planner: los pagos de la pareja son sus cobros */
+  collecting?: boolean
 }) {
-  const { next, total, weddingId, money } = props
+  const { next, total, weddingId, money, collecting } = props
   const days = daysUntil(next.due)
   const status = urgency(days)
 
@@ -417,7 +552,15 @@ function NextPayment(props: {
           <CalendarClock size={20} />
         </div>
         <div>
-          <h3>{status === 'overdue' ? 'Pago vencido' : 'Próximo pago'}</h3>
+          <h3>
+            {collecting
+              ? status === 'overdue'
+                ? 'Cobro vencido'
+                : 'Próximo cobro'
+              : status === 'overdue'
+                ? 'Pago vencido'
+                : 'Próximo pago'}
+          </h3>
           <p className="card-caption">
             <Link to={itemLink(weddingId, next)} className="next-concept">
               {next.concept}
@@ -491,5 +634,144 @@ function PayerCard(props: {
         )}
       </div>
     </section>
+  )
+}
+
+// Planner: sus servicios con lo cobrado y su margen. Pareja: lo contratado con su planner.
+function PlannerCard(props: {
+  totals: PlannerTotals
+  weddingId: string
+  money: (n: number) => string
+  asPlanner?: boolean
+  plannerName?: string
+}) {
+  const { totals, weddingId, money, asPlanner, plannerName } = props
+  const link = `/weddings/${weddingId}/gastos`
+
+  if (asPlanner && totals.items === 0) {
+    return (
+      <section className="card empty-state">
+        <div className="icon-bubble icon-gold">
+          <Briefcase size={22} />
+        </div>
+        <h3>Agrega tus servicios</h3>
+        <p className="card-caption">
+          Registra lo que le cobras a la pareja (paquete, coordinación, decoración...) y sus pagos. Aquí verás lo
+          cobrado, lo que falta y tu margen.
+        </p>
+        <Link to={`${link}?nuevo=1`} className="button-link btn-icon">
+          <Plus size={18} /> Agregar servicio
+        </Link>
+      </section>
+    )
+  }
+
+  return (
+    <section className="card">
+      <header className="card-head">
+        <div className="icon-bubble icon-gold">
+          <Briefcase size={20} />
+        </div>
+        <div>
+          <h3>{asPlanner ? 'Tus servicios' : `Con ${plannerName}`}</h3>
+          <p className="card-caption">
+            {asPlanner ? 'Lo que le cobras a la pareja' : 'Lo contratado con su wedding planner'}
+          </p>
+        </div>
+        <strong className="card-figure">{money(totals.contracted)}</strong>
+      </header>
+      <Meter value={totals.collected} max={totals.contracted} tone="couple" />
+      <div className="card-foot">
+        <span>
+          {asPlanner ? 'Cobrado' : 'Pagado'} <strong>{money(totals.collected)}</strong> ·{' '}
+          {asPlanner ? 'Por cobrar' : 'Pendiente'} <strong>{money(totals.pending)}</strong>
+        </span>
+        <Link to={link} className="card-link">
+          {asPlanner ? 'Ver servicios →' : 'Ver detalle →'}
+        </Link>
+      </div>
+      {asPlanner && totals.cost !== null && (
+        <div className="private-row" title="Solo tú lo ves">
+          <span>
+            Tu costo <strong>{money(totals.cost)}</strong>
+          </span>
+          <span className={`status ${totals.contracted - totals.cost < 0 ? 'status-danger' : 'status-ok'}`}>
+            Margen {money(totals.contracted - totals.cost)}
+            {totals.contracted > 0 &&
+              ` (${Math.round(((totals.contracted - totals.cost) / totals.contracted) * 100)}%)`}
+          </span>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Presupuesto de la pareja (privado). Con planner, deciden si él puede verlo.
+function BudgetForm(props: {
+  wedding: WeddingContext['wedding']
+  plannerName: string | null
+  onCancel: () => void
+  onSaved: () => void
+}) {
+  const { wedding, plannerName, onCancel, onSaved } = props
+  const [amount, setAmount] = useState(wedding.total_budget?.toString() ?? '')
+  const [share, setShare] = useState(wedding.share_budget)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setSaving(true)
+    const { error } = await supabase
+      .from('wedding_private')
+      .update({ total_budget: amount ? Number(amount) : null, share_budget: share })
+      .eq('wedding_id', wedding.id)
+    setSaving(false)
+    if (error) setError(error.message)
+    else onSaved()
+  }
+
+  return (
+    <form onSubmit={save} className="modal-form">
+      <div className="modal-body">
+        {error && <p className="error">{error}</p>}
+        <label>
+          ¿Cuánto planean gastar de su bolsa?
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="Sin contar lo que cubren padrinos o familia"
+            data-autofocus
+          />
+        </label>
+        {plannerName && (
+          <div className="check-row">
+            <input
+              id="share-budget"
+              type="checkbox"
+              checked={share}
+              onChange={(e) => setShare(e.target.checked)}
+              aria-describedby="share-budget-hint"
+            />
+            <div>
+              <label htmlFor="share-budget">Compartir el presupuesto con {plannerName}</label>
+              <small id="share-budget-hint">Verá la cifra y cuánto ocupan sus servicios; no ve sus otros gastos.</small>
+            </div>
+          </div>
+        )}
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="submit" disabled={saving}>
+          {saving ? 'Guardando...' : 'Guardar'}
+        </button>
+      </footer>
+    </form>
   )
 }

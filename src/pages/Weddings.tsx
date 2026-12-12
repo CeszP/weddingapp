@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CalendarHeart, Plus } from 'lucide-react'
+import { Briefcase, CalendarHeart, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/useAuth'
 import { daysUntil, formatLongDate } from '../lib/dates'
+import { createPlannerProfile, loadPlannerProfile } from '../lib/roles'
 import AccountMenu from '../components/AccountMenu'
 import Modal from '../components/Modal'
 import type { Database } from '../lib/database.types'
 
-type Wedding = Database['public']['Tables']['weddings']['Row']
+type WeddingRow = Database['public']['Tables']['weddings']['Row']
+type WeddingCard = Pick<WeddingRow, 'id' | 'name' | 'event_date' | 'guest_estimate' | 'planner_id'> & {
+  role: string
+}
 
 function countdownLabel(eventDate: string | null) {
   if (!eventDate) return 'Sin fecha todavía'
@@ -21,36 +26,63 @@ function countdownLabel(eventDate: string | null) {
 
 export default function Weddings() {
   const navigate = useNavigate()
-  const [weddings, setWeddings] = useState<Wedding[]>([])
+  const { user } = useAuth()
+  const [weddings, setWeddings] = useState<WeddingCard[]>([])
+  const [business, setBusiness] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const [showCreate, setShowCreate] = useState(false)
+  // Un planner elige si la boda es de un cliente o la suya
+  const [forClient, setForClient] = useState(true)
   const [name, setName] = useState('')
   const [eventDate, setEventDate] = useState('')
   const [guestEstimate, setGuestEstimate] = useState('')
   const [totalBudget, setTotalBudget] = useState('')
   const [creating, setCreating] = useState(false)
 
+  const [showPlanner, setShowPlanner] = useState(false)
+  const [businessName, setBusinessName] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+
   useEffect(() => {
-    supabase
-      .from('weddings')
-      .select('*')
-      .order('event_date', { ascending: true, nullsFirst: false })
-      .then(({ data, error }) => {
-        if (error) setError(error.message)
-        else setWeddings(data ?? [])
-        setLoading(false)
-      })
-  }, [])
+    if (!user) return
+    let cancelled = false
+    Promise.all([
+      supabase
+        .from('weddings')
+        .select('id, name, event_date, guest_estimate, planner_id, wedding_members!inner(role, user_id)')
+        .eq('wedding_members.user_id', user.id)
+        .order('event_date', { ascending: true, nullsFirst: false }),
+      loadPlannerProfile(user.id),
+    ]).then(([{ data, error }, profileRes]) => {
+      if (cancelled) return
+      if (error || profileRes.error) setError(error?.message ?? profileRes.error)
+      else {
+        setWeddings(
+          (data ?? []).map(({ wedding_members, ...w }) => ({ ...w, role: wedding_members[0]?.role ?? 'couple' })),
+        )
+        setBusiness(profileRes.profile?.business_name ?? null)
+      }
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+  const isPlanner = business !== null
+  const clientWedding = isPlanner && forClient
 
   function openCreate() {
     setError(null)
+    setForClient(true)
     setShowCreate(true)
   }
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault()
+    if (!user) return
     setError(null)
     setCreating(true)
 
@@ -60,16 +92,40 @@ export default function Weddings() {
         name,
         event_date: eventDate || null,
         guest_estimate: guestEstimate ? Number(guestEstimate) : null,
-        total_budget: totalBudget ? Number(totalBudget) : null,
+        planner_id: clientWedding ? user.id : null,
       })
       .select('id')
       .single()
 
+    if (error) {
+      setCreating(false)
+      return setError(error.message)
+    }
+    // El presupuesto es privado de la pareja: vive aparte de la boda
+    if (!clientWedding && totalBudget) {
+      const { error: budgetError } = await supabase
+        .from('wedding_private')
+        .update({ total_budget: Number(totalBudget) })
+        .eq('wedding_id', data.id)
+      if (budgetError) setError(budgetError.message)
+    }
     setCreating(false)
-    if (error) setError(error.message)
-    // Recién creada: directo a su tablero
-    else navigate(`/weddings/${data.id}`)
+    // Recién creada: directo a su tablero. La de un cliente abre el link para invitar a la pareja.
+    navigate(clientWedding ? `/weddings/${data.id}?invitar=1` : `/weddings/${data.id}`)
   }
+
+  async function handleCreateProfile(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setSavingProfile(true)
+    const err = await createPlannerProfile(businessName)
+    setSavingProfile(false)
+    if (err) return setError(err)
+    setBusiness(businessName.trim())
+    setShowPlanner(false)
+  }
+
+  const plannerCount = weddings.filter((w) => w.role === 'planner').length
 
   return (
     <div className="weddings-page">
@@ -79,21 +135,31 @@ export default function Weddings() {
           <AccountMenu />
         </div>
         <h1>Tus bodas</h1>
+        {isPlanner && (
+          <p className="wedding-subline">
+            <Briefcase size={14} aria-hidden /> {business}
+            {plannerCount > 0 && ` · ${plannerCount} ${plannerCount === 1 ? 'boda organizas' : 'bodas organizas'}`}
+          </p>
+        )}
       </header>
 
       <main className="app-main">
         {loading && <p className="page-loading">Cargando...</p>}
-        {error && !showCreate && <p className="error">{error}</p>}
+        {error && !showCreate && !showPlanner && <p className="error">{error}</p>}
 
         {!loading && weddings.length === 0 && (
           <section className="card empty-state">
             <div className="icon-bubble icon-gold">
-              <CalendarHeart size={22} />
+              {isPlanner ? <Briefcase size={22} /> : <CalendarHeart size={22} />}
             </div>
-            <h3>Empieza con tu boda</h3>
-            <p className="card-caption">Con la fecha, los invitados y el presupuesto armamos tu tablero.</p>
+            <h3>{isPlanner ? 'Crea la boda de tu primer cliente' : 'Empieza con tu boda'}</h3>
+            <p className="card-caption">
+              {isPlanner
+                ? 'Registra tus servicios y lo que les cobras; después invitas a la pareja con un link.'
+                : 'Con la fecha, los invitados y el presupuesto armamos tu tablero.'}
+            </p>
             <button type="button" className="btn-icon" onClick={openCreate}>
-              <Plus size={18} /> Crear mi boda
+              <Plus size={18} /> {isPlanner ? 'Nueva boda' : 'Crear mi boda'}
             </button>
           </section>
         )}
@@ -108,7 +174,11 @@ export default function Weddings() {
                     {w.event_date ? formatLongDate(w.event_date) : 'Fecha por definir'}
                     {w.guest_estimate ? ` · ${w.guest_estimate} invitados` : ''}
                   </span>
-                  <span className="wedding-card-days">{countdownLabel(w.event_date)}</span>
+                  <span className="wedding-card-days">
+                    {countdownLabel(w.event_date)}
+                    {w.role === 'planner' && <span className="badge badge-neutral">La organizas</span>}
+                    {w.role === 'couple' && w.planner_id && <span className="badge badge-neutral">Con planner</span>}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -119,21 +189,52 @@ export default function Weddings() {
             </li>
           </ul>
         )}
+
+        {!loading && !isPlanner && (
+          <p className="planner-cta">
+            ¿Eres wedding planner?{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setError(null)
+                setShowPlanner(true)
+              }}
+            >
+              Organiza las bodas de tus clientes
+            </button>
+          </p>
+        )}
       </main>
 
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Nueva boda">
         <form onSubmit={handleCreate} className="modal-form">
           <div className="modal-body">
             {error && <p className="error">{error}</p>}
+            {isPlanner && (
+              <div className="segmented" role="group" aria-label="¿De quién es la boda?">
+                <button
+                  type="button"
+                  className={forClient ? 'active' : ''}
+                  aria-pressed={forClient}
+                  onClick={() => setForClient(true)}
+                >
+                  De un cliente
+                </button>
+                <button
+                  type="button"
+                  className={forClient ? '' : 'active'}
+                  aria-pressed={!forClient}
+                  onClick={() => setForClient(false)}
+                >
+                  La mía
+                </button>
+              </div>
+            )}
             <div className="form-grid">
               <label className="span-2">
-                Nombre
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ana & Luis"
-                  required
-                />
+                {clientWedding ? 'Nombre de la pareja' : 'Nombre'}
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ana & Luis" required />
               </label>
               <label>
                 Fecha de la boda
@@ -149,17 +250,23 @@ export default function Weddings() {
                   placeholder="Opcional"
                 />
               </label>
-              <label className="span-2">
-                Presupuesto de la pareja
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={totalBudget}
-                  onChange={(e) => setTotalBudget(e.target.value)}
-                  placeholder="Lo que planean gastar de su bolsa"
-                />
-              </label>
+              {clientWedding ? (
+                <p className="form-note span-2">
+                  Al crearla te damos el link para invitar a la pareja. Su presupuesto lo llevan ellos.
+                </p>
+              ) : (
+                <label className="span-2">
+                  Presupuesto de la pareja
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={totalBudget}
+                    onChange={(e) => setTotalBudget(e.target.value)}
+                    placeholder="Lo que planean gastar de su bolsa"
+                  />
+                </label>
+              )}
             </div>
           </div>
           <footer className="modal-foot">
@@ -168,6 +275,43 @@ export default function Weddings() {
             </button>
             <button type="submit" disabled={creating}>
               {creating ? 'Creando...' : 'Crear boda'}
+            </button>
+          </footer>
+        </form>
+      </Modal>
+
+      <Modal
+        open={showPlanner}
+        onClose={() => setShowPlanner(false)}
+        title="Cuenta de wedding planner"
+        subtitle="Crea las bodas de tus clientes e invítalos con un link"
+      >
+        <form onSubmit={handleCreateProfile} className="modal-form">
+          <div className="modal-body">
+            {error && <p className="error">{error}</p>}
+            <ul className="planner-perks">
+              <li>Registras tus servicios, lo que cobras y tu costo interno (solo tú lo ves).</li>
+              <li>La pareja ve lo que le cobras y sus pagos, pero no puede cambiarlo.</li>
+              <li>Su presupuesto, sus otros gastos y la luna de miel son privados, salvo lo que te compartan.</li>
+              <li>Invitados y mesas los llevan juntos.</li>
+            </ul>
+            <label>
+              Nombre de tu negocio
+              <input
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                placeholder="Así te verán las parejas"
+                required
+                data-autofocus
+              />
+            </label>
+          </div>
+          <footer className="modal-foot">
+            <button type="button" className="secondary" onClick={() => setShowPlanner(false)}>
+              Cancelar
+            </button>
+            <button type="submit" disabled={savingProfile}>
+              {savingProfile ? 'Guardando...' : 'Crear cuenta de planner'}
             </button>
           </footer>
         </form>

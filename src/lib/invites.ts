@@ -25,5 +25,7 @@ export function inviteErrorMessage(message: string) {
   if (message.includes('invite_used')) return 'Este link ya se usó. Pide uno nuevo a quien te invitó.'
   if (message.includes('invite_expired')) return 'Este link venció. Pide uno nuevo a quien te invitó.'
   if (message.includes('invite_not_found')) return 'Este link no es válido. Pide uno nuevo a quien te invitó.'
+  if (message.includes('planner_invite_not_allowed')) return 'Esta boda ya tiene wedding planner.'
+  if (message.includes('planner_profile_required')) return 'Escribe el nombre de tu negocio para continuar.'
   return 'No pudimos unirte a la boda. Intenta de nuevo.'
 }

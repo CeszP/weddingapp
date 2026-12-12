@@ -1,0 +1,76 @@
+import { supabase } from './supabase'
+import type { Database } from './database.types'
+
+type WeddingRow = Database['public']['Tables']['weddings']['Row']
+type PrivateRow = Database['public']['Tables']['wedding_private']['Row']
+type PrivateFields = Omit<PrivateRow, 'wedding_id'>
+
+// La boda como la ve la app: datos compartidos + los privados de la pareja (presupuesto y luna
+// de miel). El planner no puede leer los privados: para él vienen vacíos.
+export type Wedding = Omit<WeddingRow, keyof PrivateFields> & PrivateFields
+
+export type Role = 'couple' | 'planner'
+
+export type Access = {
+  role: Role
+  /** Quien organiza: el planner si la boda tiene uno; si no, la pareja */
+  canManage: boolean
+  /** Nombre del negocio del planner de la boda, si tiene */
+  plannerName: string | null
+}
+
+const noPrivate: PrivateFields = {
+  total_budget: null,
+  share_budget: false,
+  honeymoon_destination: null,
+  honeymoon_start: null,
+  honeymoon_end: null,
+  honeymoon_budget: null,
+}
+
+export async function loadWedding(
+  weddingId: string,
+  userId: string,
+): Promise<{ error: string } | { wedding: Wedding; access: Access }> {
+  const [weddingRes, memberRes, privateRes] = await Promise.all([
+    supabase.from('weddings').select('*').eq('id', weddingId).single(),
+    supabase.from('wedding_members').select('role').eq('wedding_id', weddingId).eq('user_id', userId).maybeSingle(),
+    supabase.from('wedding_private').select('*').eq('wedding_id', weddingId).maybeSingle(),
+  ])
+  const error = weddingRes.error ?? memberRes.error ?? privateRes.error
+  if (error) return { error: error.message }
+  const w = weddingRes.data
+  if (!w || !memberRes.data) return { error: 'No tienes acceso a esta boda.' }
+
+  let plannerName: string | null = null
+  if (w.planner_id) {
+    const { data } = await supabase
+      .from('planner_profiles')
+      .select('business_name')
+      .eq('user_id', w.planner_id)
+      .maybeSingle()
+    plannerName = data?.business_name ?? null
+  }
+
+  const role: Role = memberRes.data.role === 'planner' ? 'planner' : 'couple'
+  const { wedding_id: _id, ...priv } = privateRes.data ?? { wedding_id: weddingId, ...noPrivate }
+  return {
+    wedding: { ...w, ...priv },
+    access: { role, canManage: w.planner_id ? role === 'planner' : role === 'couple', plannerName },
+  }
+}
+
+/** Perfil de negocio del usuario, si es wedding planner */
+export async function loadPlannerProfile(userId: string) {
+  const { data, error } = await supabase
+    .from('planner_profiles')
+    .select('business_name')
+    .eq('user_id', userId)
+    .maybeSingle()
+  return { profile: data, error: error?.message ?? null }
+}
+
+export async function createPlannerProfile(businessName: string) {
+  const { error } = await supabase.from('planner_profiles').insert({ business_name: businessName.trim() })
+  return error?.message ?? null
+}
