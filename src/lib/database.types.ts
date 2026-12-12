@@ -696,14 +696,9 @@ export type Database = {
           currency: string
           event_date: string | null
           guest_estimate: number | null
-          honeymoon_budget: number | null
-          honeymoon_destination: string | null
-          honeymoon_end: string | null
-          honeymoon_start: string | null
           id: string
           name: string
           planner_id: string | null
-          total_budget: number | null
         }
         ComputedFields: never
         Insert: {
@@ -712,14 +707,9 @@ export type Database = {
           currency?: string
           event_date?: string | null
           guest_estimate?: number | null
-          honeymoon_budget?: number | null
-          honeymoon_destination?: string | null
-          honeymoon_end?: string | null
-          honeymoon_start?: string | null
           id?: string
           name: string
           planner_id?: string | null
-          total_budget?: number | null
         }
         Update: {
           created_at?: string | null
@@ -727,14 +717,9 @@ export type Database = {
           currency?: string
           event_date?: string | null
           guest_estimate?: number | null
-          honeymoon_budget?: number | null
-          honeymoon_destination?: string | null
-          honeymoon_end?: string | null
-          honeymoon_start?: string | null
           id?: string
           name?: string
           planner_id?: string | null
-          total_budget?: number | null
         }
         Relationships: []
       }
