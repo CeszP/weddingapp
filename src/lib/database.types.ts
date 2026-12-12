@@ -180,6 +180,77 @@ export type Database = {
           },
         ]
       }
+      change_requests: {
+        Row: {
+          before: Json | null
+          changes: NonNullable<Json>
+          created_at: string
+          id: string
+          item_id: string | null
+          kind: string
+          message: string | null
+          requested_by: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          response: string | null
+          status: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          before?: Json | null
+          changes?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          kind: string
+          message?: string | null
+          requested_by?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          response?: string | null
+          status?: string
+          wedding_id: string
+        }
+        Update: {
+          before?: Json | null
+          changes?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          kind?: string
+          message?: string | null
+          requested_by?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          response?: string | null
+          status?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "change_requests_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "budget_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_requests_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "item_totals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_requests_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guest_groups: {
         Row: {
           attending_count: number
@@ -756,6 +827,7 @@ export type Database = {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
       can_manage: { Args: { w: string }; Returns: boolean }
+      cancel_change_request: { Args: { p_id: string }; Returns: undefined }
       couple_items_overview: {
         Args: { w: string }
         Returns: {
@@ -787,6 +859,10 @@ export type Database = {
       is_member: { Args: { w: string }; Returns: boolean }
       is_planner: { Args: { w: string }; Returns: boolean }
       item_access: { Args: { item: string }; Returns: string }
+      resolve_change_request: {
+        Args: { p_approve: boolean; p_id: string; p_response?: string }
+        Returns: undefined
+      }
       shared_budget: { Args: { w: string }; Returns: number }
       submit_rsvp: {
         Args: { p_guests: Json; p_message: string; p_token: string }

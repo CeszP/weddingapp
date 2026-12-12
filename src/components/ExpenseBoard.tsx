@@ -8,6 +8,7 @@ import {
   Clock,
   Eye,
   Lock,
+  MessageSquarePlus,
   Paperclip,
   Pencil,
   Plane,
@@ -23,6 +24,7 @@ import { deleteDocuments, openDocument, uploadDocument } from '../lib/documents'
 import type { Attachment } from '../lib/documents'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+import { RequestCard, RequestDialog } from './Requests'
 import { ItemDocuments, ReceiptField } from './Documents'
 import type { Database } from '../lib/database.types'
 import type { WeddingContext } from '../pages/WeddingLayout'
@@ -642,7 +644,14 @@ export default function ExpenseBoard({
   /** Avisa los totales cada vez que cargan (p. ej. para el resumen del viaje) */
   onTotals?: (totals: ItemTotal[]) => void
 }) {
-  const { wedding, access } = useOutletContext<WeddingContext>()
+  const { wedding, access, requests, reloadRequests } = useOutletContext<WeddingContext>()
+  // Solicitudes pendientes por servicio, y una marca que cambia al aprobarse alguna (el servicio cambió)
+  const pendingByItem = groupBy(
+    requests.filter((r) => r.status === 'pending' && r.item_id),
+    (r) => r.item_id as string,
+  )
+  const approvedCount = requests.filter((r) => r.status === 'approved').length
+  const [requesting, setRequesting] = useState<BudgetItem | null>(null)
   const planner = access.role === 'planner'
   const text = planner ? plannerText : scopeText[scope]
   const trip = scope === 'honeymoon'
@@ -713,7 +722,7 @@ export default function ExpenseBoard({
     return () => {
       cancelled = true
     }
-  }, [wedding.id, scope, access, applyData])
+  }, [wedding.id, scope, access, applyData, approvedCount])
 
   // Los parámetros ya cumplieron su función: se limpian para que recargar no reabra nada
   useEffect(() => {
@@ -1010,6 +1019,9 @@ export default function ExpenseBoard({
                       {docs.length}
                     </span>
                   )}
+                  {(pendingByItem[item.id]?.length ?? 0) > 0 && (
+                    <span className="badge badge-pending">{planner ? 'Cambio solicitado' : 'Cambio pendiente'}</span>
+                  )}
                   {item.owner === 'planner' && !planner && (
                     <span className="badge badge-planner" title={access.plannerName ?? undefined}>
                       <Briefcase size={12} aria-hidden /> Planner
@@ -1119,13 +1131,34 @@ export default function ExpenseBoard({
                   )}
 
                   {!editable && (
-                    <p className="readonly-note">
+                    <div className="readonly-note">
                       <Lock size={14} aria-hidden />
-                      {planner
-                        ? 'Gasto de la pareja: te compartieron sus montos y pagos. Solo ellos lo editan.'
-                        : `Lo administra ${access.plannerName ?? 'su wedding planner'}. Si necesitan un cambio, pídanselo.`}
-                    </p>
+                      <span>
+                        {planner
+                          ? 'Gasto de la pareja: te compartieron sus montos y pagos. Solo ellos lo editan.'
+                          : `Lo administra ${access.plannerName ?? 'su wedding planner'}.`}
+                      </span>
+                      {/* La pareja pide el cambio y el planner lo aprueba (una solicitud abierta a la vez) */}
+                      {!planner && !pendingByItem[item.id] && (
+                        <button type="button" className="secondary btn-icon btn-sm" onClick={() => setRequesting(item)}>
+                          <MessageSquarePlus size={16} /> Solicitar cambio
+                        </button>
+                      )}
+                    </div>
                   )}
+                  {(pendingByItem[item.id] ?? []).map((r) => (
+                    <RequestCard
+                      key={r.id}
+                      request={r}
+                      access={access}
+                      currency={wedding.currency}
+                      showTitle={false}
+                      onChanged={() => {
+                        reloadRequests()
+                        loadAll()
+                      }}
+                    />
+                  ))}
                   {editable && !planner && !trip && wedding.planner_id && (
                     <p className="readonly-note">
                       {item.share_amounts ? <Eye size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
@@ -1289,6 +1322,15 @@ export default function ExpenseBoard({
           </>
         )}
       </ConfirmDialog>
+
+      <RequestDialog
+        open={requesting !== null}
+        onClose={() => setRequesting(null)}
+        item={requesting}
+        weddingId={wedding.id}
+        plannerName={access.plannerName}
+        onSent={reloadRequests}
+      />
 
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title={text.createTitle}>
         <form onSubmit={handleCreateItem} className="modal-form">

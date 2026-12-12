@@ -3343,3 +3343,208 @@ button.link.danger-link {
   display: block;
   cursor: pointer;
 }
+
+/* Solicitudes de cambio ---------------------------------------------------------- */
+.nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+
+.requests-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.requests-page .page-head {
+  margin-bottom: 0;
+}
+
+.requests-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.requests-section > h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.request-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--input-bg);
+}
+
+.request-card.pending {
+  border-color: var(--warning);
+  border-left-width: 4px;
+}
+
+.request-card.cancelled,
+.request-card.rejected {
+  opacity: 0.85;
+}
+
+.request-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.request-head h4 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.request-date {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.request-diff {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.request-diff > div {
+  display: contents;
+}
+
+.request-diff dt {
+  color: var(--text);
+}
+
+.request-diff dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-h);
+}
+
+.diff-before {
+  color: var(--text);
+  text-decoration: line-through;
+}
+
+.request-message,
+.request-response {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-size: 14px;
+  color: var(--text-h);
+  white-space: pre-wrap;
+}
+
+.request-message svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--text);
+}
+
+.request-response {
+  display: block;
+}
+
+.request-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.request-reject {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.request-cancel {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.request-cancel button.link {
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Aviso del gasto con botón para solicitar el cambio */
+.readonly-note .btn-sm {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.readonly-note {
+  flex-wrap: wrap;
+}
+
+.requests-alert {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+  border-color: var(--warning);
+}
+
+.requests-alert h3 {
+  margin: 0;
+}
+
+.requests-alert .card-link {
+  margin-left: auto;
+}
+
+@media (max-width: 560px) {
+  .request-diff {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .request-diff dd {
+    margin-bottom: 6px;
+  }
+
+  .request-date {
+    margin-left: 0;
+    width: 100%;
+  }
+}

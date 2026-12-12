@@ -8,6 +8,7 @@ import {
   CircleCheck,
   Heart,
   PartyPopper,
+  Inbox,
   Pencil,
   Plane,
   Plus,
@@ -38,7 +39,8 @@ type Totals = {
 type PlannerTotals = { items: number; contracted: number; collected: number; pending: number; cost: number | null }
 
 export default function Dashboard() {
-  const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadWedding, requests } = useOutletContext<WeddingContext>()
+  const pendingRequests = requests.filter((r) => r.status === 'pending').length
   const planner = access.role === 'planner'
   const [totals, setTotals] = useState<Totals | null>(null)
   const [guests, setGuests] = useState<GuestStats | null>(null)
@@ -216,6 +218,26 @@ export default function Dashboard() {
             </p>
           </div>
         </section>
+      )}
+
+      {pendingRequests > 0 && (
+        <Link to={`/weddings/${wedding.id}/solicitudes`} className="card requests-alert">
+          <div className="icon-bubble icon-gold">
+            <Inbox size={20} />
+          </div>
+          <div>
+            <h3>
+              {pendingRequests} {pendingRequests === 1 ? 'solicitud' : 'solicitudes'}{' '}
+              {planner ? 'por revisar' : 'esperando respuesta'}
+            </h3>
+            <p className="card-caption">
+              {planner
+                ? 'La pareja pidió cambios en tus servicios'
+                : `${access.plannerName ?? 'Su planner'} aún no responde`}
+            </p>
+          </div>
+          <span className="card-link">Ver →</span>
+        </Link>
       )}
 
       {next && (

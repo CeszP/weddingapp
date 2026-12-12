@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Briefcase, UserPlus } from 'lucide-react'
 import AccountMenu from '../components/AccountMenu'
@@ -6,8 +6,20 @@ import PeopleDialog from '../components/PeopleDialog'
 import { useAuth } from '../lib/useAuth'
 import { loadWedding } from '../lib/roles'
 import type { Access, Wedding } from '../lib/roles'
+import { supabase } from '../lib/supabase'
+import { fetchRequests } from '../lib/requests'
+import type { ChangeRequest } from '../lib/requests'
 
-export type WeddingContext = { wedding: Wedding; access: Access; reloadWedding: () => void }
+export type WeddingContext = {
+  wedding: Wedding
+  access: Access
+  reloadWedding: () => void
+  /** Solicitudes de cambio (solo bodas con planner), al día en vivo */
+  requests: ChangeRequest[]
+  reloadRequests: () => void
+}
+
+const noRequests: ChangeRequest[] = []
 
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
@@ -22,6 +34,45 @@ export default function WeddingLayout() {
   const reloadWedding = () => setVersion((v) => v + 1)
   const { pathname } = useLocation()
   const navRef = useRef<HTMLElement>(null)
+  const [requests, setRequests] = useState<ChangeRequest[]>([])
+  const hasPlanner = !!data?.wedding.planner_id
+
+  const reloadRequests = useCallback(() => {
+    if (!weddingId) return
+    fetchRequests(weddingId).then(({ requests }) => setRequests(requests))
+  }, [weddingId])
+
+  // En vivo: la pareja ve al momento si el planner aprobó, y el planner ve llegar lo que le piden
+  useEffect(() => {
+    if (!weddingId || !hasPlanner) return
+    let cancelled = false
+    fetchRequests(weddingId).then(({ requests }) => {
+      if (!cancelled) setRequests(requests)
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      timer = setTimeout(reloadRequests, 300)
+    }
+    const channel = supabase
+      .channel(`requests-${weddingId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'change_requests', filter: `wedding_id=eq.${weddingId}` },
+        refresh,
+      )
+      .subscribe()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel)
+    }
+  }, [weddingId, hasPlanner, reloadRequests])
 
   useEffect(() => {
     if (searchParams.get('invitar') === '1') setSearchParams({}, { replace: true })
@@ -49,6 +100,7 @@ export default function WeddingLayout() {
   if (error) return <p className="error">{error}</p>
   if (!data) return <p className="page-loading">Cargando boda...</p>
   const { wedding, access } = data
+  const pending = hasPlanner ? requests.filter((r) => r.status === 'pending').length : 0
 
   return (
     <div className="wedding-layout">
@@ -85,11 +137,32 @@ export default function WeddingLayout() {
           <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
           {/* La luna de miel es solo de la pareja */}
           {access.role === 'couple' && <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>}
+          {/* Con planner: lo que la pareja pide y él aprueba */}
+          {hasPlanner && (
+            <NavLink to={`/weddings/${weddingId}/solicitudes`}>
+              Solicitudes
+              {pending > 0 && (
+                <span className="nav-count" aria-label={`${pending} pendientes`}>
+                  {pending}
+                </span>
+              )}
+            </NavLink>
+          )}
         </nav>
       </header>
 
       <main className="app-main">
-        <Outlet context={{ wedding, access, reloadWedding } satisfies WeddingContext} />
+        <Outlet
+          context={
+            {
+              wedding,
+              access,
+              reloadWedding,
+              requests: hasPlanner ? requests : noRequests,
+              reloadRequests,
+            } satisfies WeddingContext
+          }
+        />
       </main>
 
       <PeopleDialog
