@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarX, CircleCheck, Inbox, Lock as LockIcon, Plus, UserPlus, Users } from 'lucide-react'
+import { CalendarX, CircleCheck, Inbox, Lock as LockIcon, Package, Plus, UserPlus, Users } from 'lucide-react'
 import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 import { areaLabels } from '../lib/locks'
@@ -142,9 +142,14 @@ export default function PlannerPortfolio({ weddings, onNew }: { weddings: Portfo
             </>
           )}
         </p>
-        <button type="button" className="btn-icon" onClick={onNew}>
-          <Plus size={18} /> Nueva boda
-        </button>
+        <div className="page-actions">
+          <Link to="/paquetes" className="button-link secondary-link btn-icon">
+            <Package size={18} /> Paquetes
+          </Link>
+          <button type="button" className="btn-icon" onClick={onNew}>
+            <Plus size={18} /> Nueva boda
+          </button>
+        </div>
       </div>
 
       <div className="portfolio-stats">

@@ -4183,3 +4183,217 @@ a.portfolio-stat.attention:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* Paquetes: catálogo del planner */
+.guests-calc {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.guests-calc input {
+  width: 90px;
+}
+
+.package-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.package-card .card-head {
+  align-items: flex-start;
+}
+
+.package-figure {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.package-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.package-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.package-items li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.package-items li:first-child {
+  border-top: none;
+}
+
+button.package-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  margin: 2px 0;
+  height: auto;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+button.package-item:hover {
+  background: var(--accent-bg);
+}
+
+.package-item-main,
+.package-item-amounts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.package-item-main strong,
+.package-item-amounts strong {
+  color: var(--text-h);
+}
+
+.package-item-main small,
+.package-item-amounts small {
+  font-size: 13px;
+}
+
+.package-item-amounts {
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+/* Aplicar paquete: opciones como tarjetas seleccionables */
+.package-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.package-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.package-option.on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.package-option input {
+  width: auto;
+  height: auto;
+  accent-color: var(--accent);
+}
+
+.package-option-main,
+.package-option-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.package-option-main {
+  flex: 1;
+}
+
+.package-option-main strong,
+.package-option-price strong {
+  color: var(--text-h);
+}
+
+.package-option-main small {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.package-option-price {
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.package-option-price small {
+  font-size: 12px;
+}
+
+.warning-note {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .package-card .card-head {
+    flex-wrap: wrap;
+  }
+
+  .package-figure {
+    order: 3;
+    margin-left: 0;
+    align-items: flex-start;
+    width: 100%;
+  }
+}
+
+.package-card .card-head > .package-figure,
+.package-card .card-head > .package-actions {
+  flex: none;
+}
+
+.package-actions {
+  align-self: flex-start;
+}
+
+@media (max-width: 520px) {
+  .packages-page .page-head {
+    flex-wrap: wrap;
+  }
+
+  .package-card .card-head > div:first-child {
+    flex-basis: 100%;
+  }
+
+  .package-card .card-head > .package-figure {
+    flex: 1;
+  }
+
+  .package-actions {
+    order: 4;
+    align-self: center;
+  }
+}

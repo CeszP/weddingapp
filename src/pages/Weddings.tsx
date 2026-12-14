@@ -9,6 +9,9 @@ import { createPlannerProfile, loadPlannerProfile } from '../lib/roles'
 import AccountMenu from '../components/AccountMenu'
 import Modal from '../components/Modal'
 import PlannerPortfolio from '../components/PlannerPortfolio'
+import { applyPackage, fetchPackages, packageTotals } from '../lib/packages'
+import type { PackageWithItems } from '../lib/packages'
+import { formatMoney } from '../lib/money'
 import type { Database } from '../lib/database.types'
 
 type WeddingRow = Database['public']['Tables']['weddings']['Row']
@@ -41,6 +44,8 @@ export default function Weddings() {
   const [guestEstimate, setGuestEstimate] = useState('')
   const [totalBudget, setTotalBudget] = useState('')
   const [creating, setCreating] = useState(false)
+  const [packages, setPackages] = useState<PackageWithItems[]>([])
+  const [packageId, setPackageId] = useState('')
 
   const [showPlanner, setShowPlanner] = useState(false)
   const [businessName, setBusinessName] = useState('')
@@ -73,11 +78,24 @@ export default function Weddings() {
   }, [user])
 
   const isPlanner = business !== null
+
+  // El catálogo del planner, para elegir paquete al crear la boda de un cliente
+  useEffect(() => {
+    if (!isPlanner) return
+    let cancelled = false
+    fetchPackages().then((res) => {
+      if (!cancelled) setPackages(res.packages.filter((p) => p.items.length > 0))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isPlanner])
   const clientWedding = isPlanner && forClient
 
   function openCreate() {
     setError(null)
     setForClient(true)
+    setPackageId('')
     setShowCreate(true)
   }
 
@@ -109,6 +127,14 @@ export default function Weddings() {
         .update({ total_budget: Number(totalBudget) })
         .eq('wedding_id', data.id)
       if (budgetError) setError(budgetError.message)
+    }
+    if (clientWedding && packageId) {
+      const err = await applyPackage(data.id, packageId)
+      if (err) {
+        // La boda ya existe: se abre igual y el paquete se puede aplicar desde Gastos
+        setCreating(false)
+        return navigate(`/weddings/${data.id}/gastos`)
+      }
     }
     setCreating(false)
     // Recién creada: directo a su tablero. La de un cliente abre el link para invitar a la pareja.
@@ -167,6 +193,11 @@ export default function Weddings() {
             <button type="button" className="btn-icon" onClick={openCreate}>
               <Plus size={18} /> {isPlanner ? 'Nueva boda' : 'Crear mi boda'}
             </button>
+            {isPlanner && (
+              <Link to="/paquetes" className="card-link">
+                {packages.length > 0 ? 'Ver tus paquetes →' : 'O arma primero tus paquetes →'}
+              </Link>
+            )}
           </section>
         )}
 
@@ -261,6 +292,23 @@ export default function Weddings() {
                   placeholder="Opcional"
                 />
               </label>
+              {clientWedding && packages.length > 0 && (
+                <label className="span-2">
+                  Paquete
+                  <select value={packageId} onChange={(e) => setPackageId(e.target.value)}>
+                    <option value="">Sin paquete (cargo los servicios después)</option>
+                    {packages.map((p) => {
+                      const t = packageTotals(p.items, Number(guestEstimate) || 0)
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.items.length} {p.items.length === 1 ? 'servicio' : 'servicios'}
+                          {!t.perGuest || Number(guestEstimate) > 0 ? ` · ${formatMoney(t.price, 'MXN')}` : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </label>
+              )}
               {clientWedding ? (
                 <p className="form-note span-2">
                   Al crearla te damos el link para invitar a la pareja. Su presupuesto lo llevan ellos.

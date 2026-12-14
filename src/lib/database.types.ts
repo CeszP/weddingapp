@@ -125,6 +125,7 @@ export type Database = {
           id: string
           notes: string | null
           owner: string
+          package_name: string | null
           pricing_model: string
           scope: string
           service_date: string | null
@@ -144,6 +145,7 @@ export type Database = {
           id?: string
           notes?: string | null
           owner?: string
+          package_name?: string | null
           pricing_model?: string
           scope?: string
           service_date?: string | null
@@ -162,6 +164,7 @@ export type Database = {
           id?: string
           notes?: string | null
           owner?: string
+          package_name?: string | null
           pricing_model?: string
           scope?: string
           service_date?: string | null
@@ -643,6 +646,90 @@ export type Database = {
           },
         ]
       }
+      planner_package_items: {
+        Row: {
+          amount: number
+          category: string | null
+          concept: string
+          id: string
+          internal_cost: number | null
+          notes: string | null
+          package_id: string
+          position: number
+          pricing_model: string
+          settle_days_before_event: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category?: string | null
+          concept: string
+          id?: string
+          internal_cost?: number | null
+          notes?: string | null
+          package_id: string
+          position?: number
+          pricing_model?: string
+          settle_days_before_event?: number | null
+        }
+        Update: {
+          amount?: number
+          category?: string | null
+          concept?: string
+          id?: string
+          internal_cost?: number | null
+          notes?: string | null
+          package_id?: string
+          position?: number
+          pricing_model?: string
+          settle_days_before_event?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_package_items_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "planner_packages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planner_packages: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          planner_id: string
+          position: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          planner_id?: string
+          position?: number
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          planner_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_packages_planner_id_fkey"
+            columns: ["planner_id"]
+            isOneToOne: false
+            referencedRelation: "planner_profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       planner_profiles: {
         Row: {
           business_name: string
@@ -902,6 +989,10 @@ export type Database = {
     Functions: {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
+      apply_package: {
+        Args: { p_package: string; p_wedding: string }
+        Returns: number
+      }
       can_manage: { Args: { w: string }; Returns: boolean }
       cancel_change_request: { Args: { p_id: string }; Returns: undefined }
       check_area_lock: {
@@ -920,6 +1011,10 @@ export type Database = {
       }
       create_wedding_invite: {
         Args: { p_role?: string; w: string }
+        Returns: string
+      }
+      duplicate_package: {
+        Args: { p_name: string; p_package: string }
         Returns: string
       }
       get_invitation: { Args: { p_token: string }; Returns: Json }

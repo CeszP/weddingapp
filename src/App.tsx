@@ -16,6 +16,7 @@ import Tables from './pages/Tables'
 import Honeymoon from './pages/Honeymoon'
 import Requests from './pages/Requests'
 import Banquet from './pages/Banquet'
+import Packages from './pages/Packages'
 
 function App() {
   return (
@@ -30,6 +31,15 @@ function App() {
         element={
           <ProtectedRoute>
             <Weddings />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/paquetes"
+        element={
+          <ProtectedRoute>
+            <Packages />
           </ProtectedRoute>
         }
       />

@@ -9,6 +9,7 @@ import {
   Eye,
   Lock,
   MessageSquarePlus,
+  Package,
   Paperclip,
   Pencil,
   Plane,
@@ -24,6 +25,7 @@ import { deleteDocuments, openDocument, uploadDocument } from '../lib/documents'
 import type { Attachment } from '../lib/documents'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+import ApplyPackageDialog from './ApplyPackage'
 import { RequestCard, RequestDialog } from './Requests'
 import { ItemDocuments, ReceiptField } from './Documents'
 import type { Database } from '../lib/database.types'
@@ -655,6 +657,9 @@ export default function ExpenseBoard({
   const planner = access.role === 'planner'
   const text = planner ? plannerText : scopeText[scope]
   const trip = scope === 'honeymoon'
+  // El planner carga servicios desde su catálogo
+  const canApplyPackage = planner && !trip && access.canManage
+  const [applyingPackage, setApplyingPackage] = useState(false)
   const [items, setItems] = useState<BudgetItem[]>([])
   const [totalsByItem, setTotalsByItem] = useState<Record<string, ItemTotal>>({})
   const [paymentsByItem, setPaymentsByItem] = useState<Record<string, Payment[]>>({})
@@ -953,9 +958,16 @@ export default function ExpenseBoard({
             {ownItems.length} {ownItems.length === 1 ? text.count[0] : text.count[1]} · Total{' '}
             <strong>{formatMoney(grandTotal, wedding.currency)}</strong>
           </p>
-          <button type="button" className="btn-icon" onClick={openCreate}>
-            <Plus size={18} /> {text.newButton}
-          </button>
+          <div className="page-actions">
+            {canApplyPackage && (
+              <button type="button" className="secondary btn-icon" onClick={() => setApplyingPackage(true)}>
+                <Package size={18} /> Aplicar paquete
+              </button>
+            )}
+            <button type="button" className="btn-icon" onClick={openCreate}>
+              <Plus size={18} /> {text.newButton}
+            </button>
+          </div>
         </div>
       )}
       {error && !showCreate && !editingId && !paymentDialog && !deleting && <p className="error">{error}</p>}
@@ -1004,7 +1016,7 @@ export default function ExpenseBoard({
                     <span className="expense-card-meta">
                       {(trip
                         ? [item.category, item.vendor, item.service_date && formatDate(item.service_date)]
-                        : [pricingSummary(item, wedding.guest_estimate), item.category, item.vendor]
+                        : [pricingSummary(item, wedding.guest_estimate), item.category, item.vendor, item.package_name]
                       )
                         .filter(Boolean)
                         .join(' · ')}
@@ -1283,10 +1295,27 @@ export default function ExpenseBoard({
           <div className="icon-bubble icon-couple">{trip ? <Plane size={22} /> : <Receipt size={22} />}</div>
           <h3>{text.emptyTitle}</h3>
           <p className="card-caption">{text.emptyCaption}</p>
-          <button type="button" className="btn-icon" onClick={openCreate}>
-            <Plus size={18} /> {text.emptyButton}
-          </button>
+          <div className="empty-actions">
+            {canApplyPackage && (
+              <button type="button" className="secondary btn-icon" onClick={() => setApplyingPackage(true)}>
+                <Package size={18} /> Aplicar un paquete
+              </button>
+            )}
+            <button type="button" className="btn-icon" onClick={openCreate}>
+              <Plus size={18} /> {text.emptyButton}
+            </button>
+          </div>
         </section>
+      )}
+
+      {canApplyPackage && (
+        <ApplyPackageDialog
+          open={applyingPackage}
+          wedding={wedding}
+          applied={[...new Set(items.map((i) => i.package_name).filter((n): n is string => !!n))]}
+          onClose={() => setApplyingPackage(false)}
+          onApplied={loadAll}
+        />
       )}
 
       <ConfirmDialog

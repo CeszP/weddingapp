@@ -110,7 +110,7 @@ export default function WeddingLayout() {
       <header className="app-header">
         <div className="top-bar">
           <Link to="/weddings" className="back-link">
-            ← Tus bodas
+            {access.role === 'planner' ? '← Mis bodas' : '← Tus bodas'}
           </Link>
           <AccountMenu />
         </div>
