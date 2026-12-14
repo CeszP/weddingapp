@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Briefcase, CalendarHeart, Plus } from 'lucide-react'
@@ -8,10 +8,11 @@ import { daysUntil, formatLongDate } from '../lib/dates'
 import { createPlannerProfile, loadPlannerProfile } from '../lib/roles'
 import AccountMenu from '../components/AccountMenu'
 import Modal from '../components/Modal'
+import PlannerPortfolio from '../components/PlannerPortfolio'
 import type { Database } from '../lib/database.types'
 
 type WeddingRow = Database['public']['Tables']['weddings']['Row']
-type WeddingCard = Pick<WeddingRow, 'id' | 'name' | 'event_date' | 'guest_estimate' | 'planner_id'> & {
+type WeddingCard = Pick<WeddingRow, 'id' | 'name' | 'event_date' | 'guest_estimate' | 'planner_id' | 'currency'> & {
   role: string
 }
 
@@ -51,7 +52,7 @@ export default function Weddings() {
     Promise.all([
       supabase
         .from('weddings')
-        .select('id, name, event_date, guest_estimate, planner_id, wedding_members!inner(role, user_id)')
+        .select('id, name, event_date, guest_estimate, planner_id, currency, wedding_members!inner(role, user_id)')
         .eq('wedding_members.user_id', user.id)
         .order('event_date', { ascending: true, nullsFirst: false }),
       loadPlannerProfile(user.id),
@@ -125,7 +126,12 @@ export default function Weddings() {
     setShowPlanner(false)
   }
 
-  const plannerCount = weddings.filter((w) => w.role === 'planner').length
+  // Las bodas que organiza van a "Mis bodas"; la suya (si la tiene) aparte
+  const clientWeddings = useMemo(() => weddings.filter((w) => w.role === 'planner'), [weddings])
+  const ownWeddings = weddings.filter((w) => w.role !== 'planner')
+  const plannerCount = clientWeddings.length
+  const portfolio = isPlanner && plannerCount > 0
+  const grid = portfolio ? ownWeddings : weddings
 
   return (
     <div className="weddings-page">
@@ -134,7 +140,7 @@ export default function Weddings() {
           <span className="brand">Lazo</span>
           <AccountMenu />
         </div>
-        <h1>Tus bodas</h1>
+        <h1>{portfolio ? 'Mis bodas' : 'Tus bodas'}</h1>
         {isPlanner && (
           <p className="wedding-subline">
             <Briefcase size={14} aria-hidden /> {business}
@@ -164,9 +170,12 @@ export default function Weddings() {
           </section>
         )}
 
-        {weddings.length > 0 && (
+        {portfolio && <PlannerPortfolio weddings={clientWeddings} onNew={openCreate} />}
+        {portfolio && grid.length > 0 && <h2 className="weddings-subhead">Tu boda</h2>}
+
+        {grid.length > 0 && (
           <ul className="wedding-grid">
-            {weddings.map((w) => (
+            {grid.map((w) => (
               <li key={w.id}>
                 <Link to={`/weddings/${w.id}`} className="wedding-card">
                   <span className="wedding-card-name">{w.name}</span>
@@ -182,11 +191,13 @@ export default function Weddings() {
                 </Link>
               </li>
             ))}
-            <li>
-              <button type="button" className="wedding-card" onClick={openCreate}>
-                <Plus size={18} /> Nueva boda
-              </button>
-            </li>
+            {!portfolio && (
+              <li>
+                <button type="button" className="wedding-card" onClick={openCreate}>
+                  <Plus size={18} /> Nueva boda
+                </button>
+              </li>
+            )}
           </ul>
         )}
 

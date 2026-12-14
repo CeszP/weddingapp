@@ -3894,3 +3894,292 @@ button.table-family:disabled {
   white-space: nowrap;
   border: 0;
 }
+
+/* Mis bodas (planner): resumen de todas sus bodas */
+.portfolio {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.portfolio .page-head {
+  margin-bottom: 0;
+}
+
+.portfolio-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.portfolio-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg, transparent);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.portfolio-stat strong {
+  font-family: var(--heading);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--text-h);
+  line-height: 1.25;
+}
+
+a.portfolio-stat.attention {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+a.portfolio-stat.attention:hover {
+  box-shadow: var(--shadow);
+}
+
+.text-danger,
+.portfolio-stat strong.text-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.text-ok {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.portfolio-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.portfolio-row .card {
+  margin: 0;
+}
+
+.portfolio-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--success);
+  font-size: 14px;
+}
+
+.portfolio-more {
+  margin: 10px 0 0;
+}
+
+.collection-list,
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.collection-list li {
+  --status: var(--success);
+  border-top: 1px solid var(--border);
+}
+
+.collection-list li:first-child,
+.todo-list li:first-child {
+  border-top: none;
+}
+
+.collection-list li.soon {
+  --status: var(--warning);
+}
+
+.collection-list li.overdue {
+  --status: var(--danger);
+}
+
+.collection-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 10px 12px;
+  border-left: 3px solid var(--status);
+  margin: 6px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.collection-list a:hover strong:first-child {
+  color: var(--accent);
+}
+
+.collection-main,
+.collection-amount {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.collection-main strong,
+.collection-amount strong {
+  color: var(--text-h);
+}
+
+.collection-amount {
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.collection-days {
+  font-size: 13px;
+}
+
+.collection-list li:is(.soon, .overdue) .collection-days {
+  color: var(--status);
+  font-weight: 600;
+}
+
+.todo-list li {
+  border-top: 1px solid var(--border);
+}
+
+.todo-list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.todo-list a:hover strong {
+  color: var(--accent);
+}
+
+.todo-list strong {
+  color: var(--text-h);
+}
+
+.todo-icon {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.portfolio-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.portfolio-card {
+  gap: 8px;
+}
+
+.portfolio-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.portfolio-money {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.portfolio-money .progress {
+  display: block;
+}
+
+.portfolio-money .progress-fill {
+  display: block;
+}
+
+.portfolio-money-text {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.portfolio-money-text strong {
+  color: var(--text-h);
+}
+
+.portfolio-money-text.muted {
+  color: var(--text);
+  opacity: 0.8;
+}
+
+.portfolio-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.portfolio-past summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-h);
+  padding: 6px 0 14px;
+}
+
+.weddings-subhead {
+  margin: 32px 0 12px;
+  font-size: 20px;
+}
+
+.portfolio-stat small {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+  .portfolio-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .portfolio-stat {
+    padding: 12px 14px;
+  }
+
+  .portfolio-stat strong {
+    font-size: 21px;
+  }
+
+  .portfolio-row {
+    grid-template-columns: 1fr;
+  }
+
+  .portfolio-grid {
+    grid-template-columns: 1fr;
+  }
+}

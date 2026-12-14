@@ -64,10 +64,43 @@ export async function loadUpcoming(wedding: {
   ])
   const err = itemsRes.error ?? totalsRes.error ?? paymentsRes.error
   if (err) return { rows: [], error: err.message }
+  return {
+    rows: computeUpcoming(wedding, itemsRes.data ?? [], totalsRes.data ?? [], paymentsRes.data ?? []),
+    error: null,
+  }
+}
 
-  const items = itemsRes.data ?? []
-  const totals = new Map((totalsRes.data ?? []).map((t) => [t.id, t]))
-  const pending = paymentsRes.data ?? []
+export type UpcomingItem = {
+  id: string
+  concept: string
+  covered_by: string | null
+  settle_days_before_event: number | null
+  scope: string
+}
+export type UpcomingTotals = {
+  id: string | null
+  couple_share: number | null
+  covered: number | null
+  paid_by_couple: number | null
+  paid_by_third_party: number | null
+}
+export type UpcomingPayment = {
+  id: string
+  item_id: string
+  amount: number
+  due_date: string | null
+  payer_type: string
+  paid_by: string | null
+}
+
+/** Vencimientos a partir de los gastos, sus totales y sus pagos pendientes (sin consultar nada) */
+export function computeUpcoming(
+  wedding: { event_date: string | null; honeymoon_start: string | null },
+  items: UpcomingItem[],
+  totalsRows: UpcomingTotals[],
+  pending: UpcomingPayment[],
+): UpcomingRow[] {
+  const totals = new Map(totalsRows.map((t) => [t.id, t]))
   const itemById = new Map(items.map((i) => [i.id, i]))
 
   // 1) Pagos agendados explícitamente (sin pagar, con fecha)
@@ -103,9 +136,15 @@ export async function loadUpcoming(wedding: {
     if (coupleLeft > 0)
       rows.push({ ...base, key: `liq-c-${item.id}`, amount: coupleLeft, payerType: 'couple', payerName: null })
     if (thirdLeft > 0)
-      rows.push({ ...base, key: `liq-t-${item.id}`, amount: thirdLeft, payerType: 'third_party', payerName: item.covered_by })
+      rows.push({
+        ...base,
+        key: `liq-t-${item.id}`,
+        amount: thirdLeft,
+        payerType: 'third_party',
+        payerName: item.covered_by,
+      })
   }
 
   rows.sort((a, b) => a.due.localeCompare(b.due))
-  return { rows, error: null }
+  return rows
 }
