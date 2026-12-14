@@ -4866,3 +4866,133 @@ button.package-item:hover {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* Cobro: Premium de la pareja y plan del planner */
+.badge-premium {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--gold-bg);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.premium-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--gold-bg);
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.premium-note p {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
+.premium-perks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.premium-perks li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.premium-perks svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--gold);
+}
+
+.premium-price {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.premium-price strong {
+  font-family: var(--heading);
+  font-size: 28px;
+  color: var(--text-h);
+  margin-right: 4px;
+}
+
+.payment-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.muted-banner {
+  background: var(--code-bg);
+  color: var(--text-h);
+}
+
+.plan-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.plan-bar > svg {
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.plan-bar > span {
+  flex: 1 1 240px;
+}
+
+.plan-bar.warning {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.plan-bar .plan-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.subscribe-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.subscribe-block p {
+  margin: 0;
+}

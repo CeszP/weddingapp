@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
-import { Eye, ImagePlus, Trash2, X } from 'lucide-react'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { asGifts, asItinerary, compressImage, COVERS_BUCKET, coverUrl } from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
@@ -9,6 +9,8 @@ import InvitationView from '../components/InvitationView'
 import { formatLongDate } from '../lib/dates'
 import { asTemplate, loadTemplateFonts, templates } from '../lib/templates'
 import type { TemplateId } from '../lib/templates'
+import { billingErrorMessage, premiumPriceLabel } from '../lib/billing'
+import { PaymentBanner, PremiumDialog, usePaymentReturn } from '../components/Premium'
 import type { WeddingContext } from './WeddingLayout'
 
 type Form = {
@@ -97,7 +99,14 @@ function toRow(f: Form, weddingId: string) {
 }
 
 export default function InvitationEditor() {
-  const { wedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
+  // La plantilla guardada se respeta aunque sea premium (p. ej. si el planner dejó la boda)
+  const [savedTemplate, setSavedTemplate] = useState<TemplateId>('clasica')
+  const [showPremium, setShowPremium] = useState(false)
+  const payment = usePaymentReturn(access.premium, reloadWedding)
+  // Al volver de pagar, la plantilla que habían elegido sigue elegida
+  const [searchParams] = useSearchParams()
+  const chosen = searchParams.get('plantilla')
   const [form, setForm] = useState<Form | null>(null)
   const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -119,7 +128,9 @@ export default function InvitationEditor() {
       .then(({ data, error }) => {
         if (cancelled) return
         if (error) return setError(error.message)
-        setForm(data ? toForm(data) : emptyForm)
+        const loaded = data ? toForm(data) : emptyForm
+        setForm(chosen ? { ...loaded, template: asTemplate(chosen) } : loaded)
+        setSavedTemplate(asTemplate(data?.template))
       })
     return () => {
       cancelled = true
@@ -129,6 +140,8 @@ export default function InvitationEditor() {
   if (!form) return error ? <p className="error">{error}</p> : <p className="page-loading">Cargando...</p>
 
   const f = form
+  const isPremiumTemplate = (id: TemplateId) => id !== 'clasica'
+  const needsPremium = !access.premium && isPremiumTemplate(f.template) && f.template !== savedTemplate
   const set = (patch: Partial<Form>) => {
     setSaved(false)
     setForm({ ...f, ...patch })
@@ -159,10 +172,12 @@ export default function InvitationEditor() {
   async function save(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    if (needsPremium) return setShowPremium(true)
     setSaving(true)
     const { error } = await supabase.from('invitation_details').upsert(toRow(f, wedding.id))
     setSaving(false)
-    if (error) return setError(error.message)
+    if (error) return setError(billingErrorMessage(error.message))
+    setSavedTemplate(f.template)
     // Toda foto de la boda que no sea la portada guardada sobra (la anterior, o las que se
     // subieron sin guardar): se borran para no ocupar espacio
     const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id)
@@ -175,7 +190,10 @@ export default function InvitationEditor() {
     return (
       <div className="invitation-preview">
         <div className="preview-bar">
-          <span>Vista previa · así la verá cada familia</span>
+          <span>
+            Vista previa · así la verá cada familia
+            {needsPremium && ' · plantilla Premium'}
+          </span>
           <button type="button" className="secondary" onClick={() => setPreviewing(false)}>
             Volver a editar
           </button>
@@ -210,6 +228,8 @@ export default function InvitationEditor() {
         </button>
       </div>
 
+      <PaymentBanner state={payment.state} what="Premium" onDismiss={payment.dismiss} />
+
       <fieldset>
         <legend>Diseño</legend>
         <div className="template-picker" role="radiogroup" aria-label="Diseño de la invitación">
@@ -230,13 +250,38 @@ export default function InvitationEditor() {
                 </span>
               </span>
               <span className="template-option-label">
-                <strong>{t.name}</strong>
+                <strong>
+                  {t.name}
+                  {!access.premium && isPremiumTemplate(t.id) && t.id !== savedTemplate && (
+                    <span className="badge badge-premium">
+                      <Lock size={11} aria-hidden /> Premium
+                    </span>
+                  )}
+                </strong>
                 {t.description}
               </span>
             </label>
           ))}
         </div>
+        {needsPremium && (
+          <div className="premium-note">
+            <p>
+              <strong>{templates.find((t) => t.id === f.template)?.name}</strong> es Premium. Pruébala en la vista
+              previa; para usarla en su invitación, desbloquéenla con un pago único de {premiumPriceLabel}.
+            </p>
+            <button type="button" className="btn-icon" onClick={() => setShowPremium(true)}>
+              <Sparkles size={16} /> Desbloquear Premium
+            </button>
+          </div>
+        )}
       </fieldset>
+
+      <PremiumDialog
+        open={showPremium}
+        weddingId={wedding.id}
+        returnPath={`/weddings/${wedding.id}/invitados/invitacion?plantilla=${f.template}`}
+        onClose={() => setShowPremium(false)}
+      />
 
       <fieldset>
         <legend>Portada</legend>

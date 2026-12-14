@@ -114,6 +114,25 @@ export type Database = {
           },
         ]
       }
+      billing_customers: {
+        Row: {
+          created_at: string
+          stripe_customer_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          stripe_customer_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          stripe_customer_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       budget_items: {
         Row: {
           amount: number | null
@@ -752,6 +771,34 @@ export type Database = {
         }
         Relationships: []
       }
+      planner_subscriptions: {
+        Row: {
+          cancel_at_period_end: boolean
+          current_period_end: string | null
+          status: string
+          stripe_subscription_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_at_period_end?: boolean
+          current_period_end?: string | null
+          status: string
+          stripe_subscription_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          cancel_at_period_end?: boolean
+          current_period_end?: string | null
+          status?: string
+          stripe_subscription_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       seating_tables: {
         Row: {
           created_at: string
@@ -926,6 +973,42 @@ export type Database = {
           },
         ]
       }
+      wedding_purchases: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          purchased_by: string | null
+          stripe_session_id: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          purchased_by?: string | null
+          stripe_session_id: string
+          wedding_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          purchased_by?: string | null
+          stripe_session_id?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_purchases_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: true
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weddings: {
         Row: {
           created_at: string | null
@@ -996,6 +1079,7 @@ export type Database = {
         Args: { p_package: string; p_wedding: string }
         Returns: number
       }
+      can_add_client_wedding: { Args: { u: string }; Returns: boolean }
       can_manage: { Args: { w: string }; Returns: boolean }
       cancel_change_request: { Args: { p_id: string }; Returns: undefined }
       check_area_lock: {
@@ -1021,6 +1105,7 @@ export type Database = {
         Returns: string
       }
       get_invitation: { Args: { p_token: string }; Returns: Json }
+      has_active_subscription: { Args: { u: string }; Returns: boolean }
       has_couple: { Args: { w: string }; Returns: boolean }
       has_members: { Args: { w: string }; Returns: boolean }
       invite_info: {
@@ -1037,7 +1122,9 @@ export type Database = {
       is_locked: { Args: { p_area: string; w: string }; Returns: boolean }
       is_member: { Args: { w: string }; Returns: boolean }
       is_planner: { Args: { w: string }; Returns: boolean }
+      is_premium: { Args: { w: string }; Returns: boolean }
       item_access: { Args: { item: string }; Returns: string }
+      planner_quota: { Args: Record<PropertyKey, never>; Returns: Json }
       resolve_change_request: {
         Args: { p_approve: boolean; p_id: string; p_response?: string }
         Returns: undefined

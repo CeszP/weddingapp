@@ -9,6 +9,16 @@ import { createPlannerProfile, loadPlannerProfile } from '../lib/roles'
 import AccountMenu from '../components/AccountMenu'
 import Modal from '../components/Modal'
 import PlannerPortfolio from '../components/PlannerPortfolio'
+import PlannerPlan from '../components/PlannerPlan'
+import { PaymentBanner, usePaymentReturn } from '../components/Premium'
+import {
+  billingErrorMessage,
+  loadPlannerQuota,
+  loadSubscription,
+  plannerPriceLabel,
+  subscribePlanner,
+} from '../lib/billing'
+import type { PlannerQuota, Subscription } from '../lib/billing'
 import { applyPackage, fetchPackages, packageTotals } from '../lib/packages'
 import type { PackageWithItems } from '../lib/packages'
 import { formatMoney } from '../lib/money'
@@ -46,6 +56,10 @@ export default function Weddings() {
   const [creating, setCreating] = useState(false)
   const [packages, setPackages] = useState<PackageWithItems[]>([])
   const [packageId, setPackageId] = useState('')
+  const [quota, setQuota] = useState<PlannerQuota | null>(null)
+  const [subscription, setSubscription] = useState<Subscription | null>(null)
+  const [quotaVersion, setQuotaVersion] = useState(0)
+  const [subscribing, setSubscribing] = useState(false)
 
   const [showPlanner, setShowPlanner] = useState(false)
   const [businessName, setBusinessName] = useState('')
@@ -79,6 +93,21 @@ export default function Weddings() {
 
   const isPlanner = business !== null
 
+  // Plan del planner: cuántas bodas de cliente lleva y si tiene suscripción
+  useEffect(() => {
+    if (!isPlanner || !user) return
+    let cancelled = false
+    Promise.all([loadPlannerQuota(), loadSubscription(user.id)]).then(([q, s]) => {
+      if (cancelled) return
+      setQuota(q)
+      setSubscription(s)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isPlanner, user, quotaVersion])
+  const payment = usePaymentReturn(!!quota?.subscribed, () => setQuotaVersion((v) => v + 1))
+
   // El catálogo del planner, para elegir paquete al crear la boda de un cliente
   useEffect(() => {
     if (!isPlanner) return
@@ -91,6 +120,8 @@ export default function Weddings() {
     }
   }, [isPlanner])
   const clientWedding = isPlanner && forClient
+  // Sin suscripción, el planner tiene una boda de cliente incluida
+  const quotaReached = clientWedding && !!quota && !quota.can_add
 
   function openCreate() {
     setError(null)
@@ -118,7 +149,7 @@ export default function Weddings() {
 
     if (error) {
       setCreating(false)
-      return setError(error.message)
+      return setError(billingErrorMessage(error.message))
     }
     // El presupuesto es privado de la pareja: vive aparte de la boda
     if (!clientWedding && totalBudget) {
@@ -178,6 +209,8 @@ export default function Weddings() {
       <main className="app-main">
         {loading && <p className="page-loading">Cargando...</p>}
         {error && !showCreate && !showPlanner && <p className="error">{error}</p>}
+        <PaymentBanner state={payment.state} what="Tu suscripción" onDismiss={payment.dismiss} />
+        {isPlanner && quota && <PlannerPlan quota={quota} subscription={subscription} />}
 
         {!loading && weddings.length === 0 && (
           <section className="card empty-state">
@@ -273,68 +306,97 @@ export default function Weddings() {
                 </button>
               </div>
             )}
-            <div className="form-grid">
-              <label className="span-2">
-                {clientWedding ? 'Nombre de la pareja' : 'Nombre'}
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ana & Luis" required />
-              </label>
-              <label>
-                Fecha de la boda
-                <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-              </label>
-              <label>
-                Invitados estimados
-                <input
-                  type="number"
-                  min="0"
-                  value={guestEstimate}
-                  onChange={(e) => setGuestEstimate(e.target.value)}
-                  placeholder="Opcional"
-                />
-              </label>
-              {clientWedding && packages.length > 0 && (
-                <label className="span-2">
-                  Paquete
-                  <select value={packageId} onChange={(e) => setPackageId(e.target.value)}>
-                    <option value="">Sin paquete (cargo los servicios después)</option>
-                    {packages.map((p) => {
-                      const t = packageTotals(p.items, Number(guestEstimate) || 0)
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.items.length} {p.items.length === 1 ? 'servicio' : 'servicios'}
-                          {!t.perGuest || Number(guestEstimate) > 0 ? ` · ${formatMoney(t.price, 'MXN')}` : ''}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </label>
-              )}
-              {clientWedding ? (
-                <p className="form-note span-2">
-                  Al crearla te damos el link para invitar a la pareja. Su presupuesto lo llevan ellos.
+            {quotaReached ? (
+              <div className="subscribe-block">
+                <p>
+                  Tu plan gratis incluye {quota?.free_weddings} boda de cliente y ya la estás usando. Con la suscripción
+                  organizas todas las bodas que quieras.
                 </p>
-              ) : (
+                <p className="premium-price">
+                  <strong>{plannerPriceLabel}</strong> · cancelas cuando quieras
+                </p>
+                <p className="field-hint">Sus bodas incluyen las plantillas Premium para la pareja.</p>
+              </div>
+            ) : (
+              <div className="form-grid">
                 <label className="span-2">
-                  Presupuesto de la pareja
+                  {clientWedding ? 'Nombre de la pareja' : 'Nombre'}
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ana & Luis" required />
+                </label>
+                <label>
+                  Fecha de la boda
+                  <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+                </label>
+                <label>
+                  Invitados estimados
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={totalBudget}
-                    onChange={(e) => setTotalBudget(e.target.value)}
-                    placeholder="Lo que planean gastar de su bolsa"
+                    value={guestEstimate}
+                    onChange={(e) => setGuestEstimate(e.target.value)}
+                    placeholder="Opcional"
                   />
                 </label>
-              )}
-            </div>
+                {clientWedding && packages.length > 0 && (
+                  <label className="span-2">
+                    Paquete
+                    <select value={packageId} onChange={(e) => setPackageId(e.target.value)}>
+                      <option value="">Sin paquete (cargo los servicios después)</option>
+                      {packages.map((p) => {
+                        const t = packageTotals(p.items, Number(guestEstimate) || 0)
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · {p.items.length} {p.items.length === 1 ? 'servicio' : 'servicios'}
+                            {!t.perGuest || Number(guestEstimate) > 0 ? ` · ${formatMoney(t.price, 'MXN')}` : ''}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </label>
+                )}
+                {clientWedding ? (
+                  <p className="form-note span-2">
+                    Al crearla te damos el link para invitar a la pareja. Su presupuesto lo llevan ellos.
+                  </p>
+                ) : (
+                  <label className="span-2">
+                    Presupuesto de la pareja
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={totalBudget}
+                      onChange={(e) => setTotalBudget(e.target.value)}
+                      placeholder="Lo que planean gastar de su bolsa"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
           </div>
           <footer className="modal-foot">
             <button type="button" className="secondary" onClick={() => setShowCreate(false)}>
               Cancelar
             </button>
-            <button type="submit" disabled={creating}>
-              {creating ? 'Creando...' : 'Crear boda'}
-            </button>
+            {quotaReached ? (
+              <button
+                type="button"
+                disabled={subscribing}
+                onClick={async () => {
+                  setError(null)
+                  setSubscribing(true)
+                  const err = await subscribePlanner('/weddings')
+                  setSubscribing(false)
+                  if (err) setError(err)
+                }}
+              >
+                {subscribing ? 'Abriendo...' : 'Suscribirme'}
+              </button>
+            ) : (
+              <button type="submit" disabled={creating}>
+                {creating ? 'Creando...' : 'Crear boda'}
+              </button>
+            )}
           </footer>
         </form>
       </Modal>

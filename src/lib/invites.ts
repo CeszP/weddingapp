@@ -27,5 +27,7 @@ export function inviteErrorMessage(message: string) {
   if (message.includes('invite_not_found')) return 'Este link no es válido. Pide uno nuevo a quien te invitó.'
   if (message.includes('planner_invite_not_allowed')) return 'Esta boda ya tiene wedding planner.'
   if (message.includes('planner_profile_required')) return 'Escribe el nombre de tu negocio para continuar.'
+  if (message.includes('subscription_required'))
+    return 'Tu plan gratis ya incluye una boda de cliente. Suscríbete desde Mis bodas para organizar esta también.'
   return 'No pudimos unirte a la boda. Intenta de nuevo.'
 }

@@ -18,6 +18,8 @@ export type Access = {
   canManage: boolean
   /** Nombre del negocio del planner de la boda, si tiene */
   plannerName: string | null
+  /** Plantillas premium y lo que venga: la pareja pagó, o la boda la organiza un planner */
+  premium: boolean
 }
 
 const noPrivate: PrivateFields = {
@@ -33,11 +35,12 @@ export async function loadWedding(
   weddingId: string,
   userId: string,
 ): Promise<{ error: string } | { wedding: Wedding; access: Access; locks: Lock[] }> {
-  const [weddingRes, memberRes, privateRes, locksRes] = await Promise.all([
+  const [weddingRes, memberRes, privateRes, locksRes, purchaseRes] = await Promise.all([
     supabase.from('weddings').select('*').eq('id', weddingId).single(),
     supabase.from('wedding_members').select('role').eq('wedding_id', weddingId).eq('user_id', userId).maybeSingle(),
     supabase.from('wedding_private').select('*').eq('wedding_id', weddingId).maybeSingle(),
     supabase.from('wedding_locks').select('*').eq('wedding_id', weddingId),
+    supabase.from('wedding_purchases').select('wedding_id').eq('wedding_id', weddingId).maybeSingle(),
   ])
   const error = weddingRes.error ?? memberRes.error ?? privateRes.error ?? locksRes.error
   if (error) return { error: error.message }
@@ -58,7 +61,12 @@ export async function loadWedding(
   const { wedding_id: _id, ...priv } = privateRes.data ?? { wedding_id: weddingId, ...noPrivate }
   return {
     wedding: { ...w, ...priv },
-    access: { role, canManage: w.planner_id ? role === 'planner' : role === 'couple', plannerName },
+    access: {
+      role,
+      canManage: w.planner_id ? role === 'planner' : role === 'couple',
+      plannerName,
+      premium: !!w.planner_id || !!purchaseRes.data,
+    },
     locks: locksRes.data ?? [],
   }
 }
