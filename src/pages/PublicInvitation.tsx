@@ -18,23 +18,38 @@ type Invitation = {
     attending_count: number
     rsvp_message: string | null
   }
-  guests: { id: string; name: string; attending: boolean | null }[]
+  guests: {
+    id: string
+    name: string
+    attending: boolean | null
+    menu_option_id: string | null
+    dietary_notes: string | null
+  }[]
+  menu: { id: string; name: string; description: string | null }[]
+  // Falso cuando el banquete ya cerró: se confirma asistencia pero ya no se elige platillo
+  menu_open: boolean
 }
 
-type Row = { id: string | null; name: string; attending: boolean }
+type Row = { id: string | null; name: string; attending: boolean; menuOptionId: string; dietaryNotes: string }
 
 // Una fila por pase: primero las personas que ya tienen nombre, luego lugares para acompañantes
 function rowsFor(inv: Invitation): Row[] {
+  // Con un solo platillo no hay nada que elegir: se asigna solo
+  const onlyDish = inv.menu_open && inv.menu.length === 1 ? inv.menu[0].id : ''
   const named = inv.guests.map((g) => ({
     id: g.id,
     name: g.name,
     // Si aún no responden, se proponen todos como "van": solo desmarcan a quien no pueda
     attending: inv.group.rsvp_status === 'pending' ? true : g.attending === true,
+    menuOptionId: g.menu_option_id ?? onlyDish,
+    dietaryNotes: g.dietary_notes ?? '',
   }))
   const free = Array.from({ length: Math.max(inv.group.passes - inv.guests.length, 0) }, () => ({
     id: null,
     name: '',
     attending: false,
+    menuOptionId: onlyDish,
+    dietaryNotes: '',
   }))
   return [...named, ...free]
 }
@@ -42,6 +57,7 @@ function rowsFor(inv: Invitation): Row[] {
 function rsvpErrorMessage(message: string) {
   if (message.includes('rsvp_closed')) return 'La fecha para confirmar ya pasó. Escríbeles directamente a los novios.'
   if (message.includes('too_many_guests')) return 'Son más personas que los lugares reservados.'
+  if (message.includes('area_locked')) return 'La lista de invitados ya cerró. Escríbeles directamente a los novios.'
   return 'No pudimos guardar tu respuesta. Intenta de nuevo.'
 }
 
@@ -89,6 +105,8 @@ export default function PublicInvitation() {
   const closed = deadline !== null && todayISO() > deadline
   const going = rows.filter((r) => r.attending).length
   const passes = inv.group.passes
+  const choosing = inv.menu_open && inv.menu.length > 0
+  const dishName = (id: string | null) => inv.menu.find((m) => m.id === id)?.name
 
   function update(i: number, patch: Partial<Row>) {
     setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -100,7 +118,13 @@ export default function PublicInvitation() {
     setSaving(true)
     const { error } = await supabase.rpc('submit_rsvp', {
       p_token: token,
-      p_guests: rows.map((r) => ({ id: r.id, name: r.name.trim(), attending: r.attending })),
+      p_guests: rows.map((r) => ({
+        id: r.id,
+        name: r.name.trim(),
+        attending: r.attending,
+        menu_option_id: r.attending && r.menuOptionId ? r.menuOptionId : null,
+        dietary_notes: r.attending ? r.dietaryNotes.trim() : '',
+      })),
       p_message: message,
     })
     setSaving(false)
@@ -136,7 +160,11 @@ export default function PublicInvitation() {
                   <p className="rsvp-done-names">
                     {inv.guests
                       .filter((g) => g.attending)
-                      .map((g) => g.name)
+                      .map((g) =>
+                        dishName(g.menu_option_id) && inv.menu.length > 1
+                          ? `${g.name} (${dishName(g.menu_option_id)})`
+                          : g.name,
+                      )
                       .join(', ')}
                   </p>
                 )}
@@ -178,6 +206,7 @@ export default function PublicInvitation() {
                         </span>
                         {r.name}
                       </label>
+                      {choosing && r.attending && <MenuFields row={r} index={i} menu={inv.menu} onChange={update} />}
                     </li>
                   ) : (
                     <li key={`free-${i}`}>
@@ -205,10 +234,15 @@ export default function PublicInvitation() {
                           required={r.attending}
                         />
                       </div>
+                      {choosing && r.attending && <MenuFields row={r} index={i} menu={inv.menu} onChange={update} />}
                     </li>
                   ),
                 )}
               </ul>
+
+              {inv.menu.length > 0 && !inv.menu_open && going > 0 && (
+                <p className="rsvp-note">El menú ya está cerrado; los novios les asignarán su platillo.</p>
+              )}
 
               <label>
                 Mensaje para los novios (opcional)
@@ -245,6 +279,52 @@ export default function PublicInvitation() {
         </section>
       </InvitationView>
       <footer className="invitation-footer">Hecho con Lazo</footer>
+    </div>
+  )
+}
+
+// Platillo (si hay de dónde elegir) y alergias de una persona que asiste
+function MenuFields(props: {
+  row: Row
+  index: number
+  menu: Invitation['menu']
+  onChange: (i: number, patch: Partial<Row>) => void
+}) {
+  const { row, index, menu, onChange } = props
+  const who = row.name.trim() || 'acompañante'
+  const picked = menu.find((m) => m.id === row.menuOptionId)
+  return (
+    <div className="rsvp-menu">
+      {menu.length > 1 && (
+        <label>
+          <span className="sr-only">Platillo de {who}</span>
+          <select
+            value={row.menuOptionId}
+            onChange={(e) => onChange(index, { menuOptionId: e.target.value })}
+            // El salón necesita saber cuántos platillos de cada uno preparar
+            required
+          >
+            <option value="" disabled>
+              Elige platillo
+            </option>
+            {menu.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          {picked?.description && <small className="field-hint">{picked.description}</small>}
+        </label>
+      )}
+      <label>
+        <span className="sr-only">Alergias de {who}</span>
+        <input
+          value={row.dietaryNotes}
+          onChange={(e) => onChange(index, { dietaryNotes: e.target.value })}
+          placeholder="Alergias o restricciones (opcional)"
+          maxLength={300}
+        />
+      </label>
     </div>
   )
 }

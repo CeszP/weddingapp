@@ -7,6 +7,8 @@ import { fetchGroups, groupStatus, invitationUrl, statusBadge, statusLabel, what
 import type { GroupStatus, GroupWithGuests } from '../lib/guests'
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { LockBanner, useAreaReadOnly } from '../components/Locks'
+import { lockErrorMessage } from '../lib/locks'
 import type { WeddingContext } from './WeddingLayout'
 
 type Filter = 'all' | 'pending' | 'attending' | 'declined'
@@ -25,6 +27,8 @@ const filterOf: Record<GroupStatus, Filter> = {
 
 export default function Guests() {
   const { wedding } = useOutletContext<WeddingContext>()
+  // Invitados cerrados: la pareja solo consulta y manda invitaciones; los cambios se piden
+  const readOnly = useAreaReadOnly('guests')
   const [groups, setGroups] = useState<GroupWithGuests[]>([])
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -165,7 +169,7 @@ export default function Guests() {
         .single()
       if (error) {
         setSaving(false)
-        return setError(error.message)
+        return setError(lockErrorMessage(error.message))
       }
       groupId = data.id
     } else {
@@ -242,6 +246,7 @@ export default function Guests() {
 
   return (
     <div className="guests-page">
+      <LockBanner area="guests" />
       {groups.length > 0 && (
         <div className="page-head">
           <p className="page-summary">
@@ -252,9 +257,11 @@ export default function Guests() {
             <Link to="invitacion" className="button-link secondary-link btn-icon">
               <Mail size={18} /> Editar invitación
             </Link>
-            <button type="button" className="btn-icon" onClick={openNew}>
-              <Plus size={18} /> Nueva familia
-            </button>
+            {!readOnly && (
+              <button type="button" className="btn-icon" onClick={openNew}>
+                <Plus size={18} /> Nueva familia
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -356,12 +363,16 @@ export default function Guests() {
                   >
                     <ExternalLink size={18} />
                   </a>
-                  <button type="button" className="icon-btn" title="Editar" onClick={() => openEdit(g)}>
-                    <Pencil size={18} />
-                  </button>
-                  <button type="button" className="icon-btn" title="Borrar" onClick={() => setDeleting(g)}>
-                    <Trash2 size={18} />
-                  </button>
+                  {!readOnly && (
+                    <>
+                      <button type="button" className="icon-btn" title="Editar" onClick={() => openEdit(g)}>
+                        <Pencil size={18} />
+                      </button>
+                      <button type="button" className="icon-btn" title="Borrar" onClick={() => setDeleting(g)}>
+                        <Trash2 size={18} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </li>
@@ -376,13 +387,15 @@ export default function Guests() {
           </div>
           <h3>Aún no hay invitados</h3>
           <p className="card-caption">
-            Agrega a cada familia con sus pases. Después les mandas su invitación por WhatsApp y ellos confirman
-            desde ahí, sin registrarse.
+            Agrega a cada familia con sus pases. Después les mandas su invitación por WhatsApp y ellos confirman desde
+            ahí, sin registrarse.
           </p>
           <div className="empty-actions">
-            <button type="button" className="btn-icon" onClick={openNew}>
-              <Plus size={18} /> Agregar la primera familia
-            </button>
+            {!readOnly && (
+              <button type="button" className="btn-icon" onClick={openNew}>
+                <Plus size={18} /> Agregar la primera familia
+              </button>
+            )}
             <Link to="invitacion" className="card-link">
               O empieza por diseñar la invitación →
             </Link>

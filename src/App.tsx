@@ -15,6 +15,7 @@ import PublicInvitation from './pages/PublicInvitation'
 import Tables from './pages/Tables'
 import Honeymoon from './pages/Honeymoon'
 import Requests from './pages/Requests'
+import Banquet from './pages/Banquet'
 
 function App() {
   return (
@@ -49,6 +50,7 @@ function App() {
         <Route path="mesas" element={<Tables />} />
         <Route path="luna-de-miel" element={<Honeymoon />} />
         <Route path="solicitudes" element={<Requests />} />
+        <Route path="banquete" element={<Banquet />} />
       </Route>
 
       {/* Invitación de cada familia: pública, sin cuenta */}

@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import type { Database } from './database.types'
+import type { Lock } from './locks'
 
 type WeddingRow = Database['public']['Tables']['weddings']['Row']
 type PrivateRow = Database['public']['Tables']['wedding_private']['Row']
@@ -31,13 +32,14 @@ const noPrivate: PrivateFields = {
 export async function loadWedding(
   weddingId: string,
   userId: string,
-): Promise<{ error: string } | { wedding: Wedding; access: Access }> {
-  const [weddingRes, memberRes, privateRes] = await Promise.all([
+): Promise<{ error: string } | { wedding: Wedding; access: Access; locks: Lock[] }> {
+  const [weddingRes, memberRes, privateRes, locksRes] = await Promise.all([
     supabase.from('weddings').select('*').eq('id', weddingId).single(),
     supabase.from('wedding_members').select('role').eq('wedding_id', weddingId).eq('user_id', userId).maybeSingle(),
     supabase.from('wedding_private').select('*').eq('wedding_id', weddingId).maybeSingle(),
+    supabase.from('wedding_locks').select('*').eq('wedding_id', weddingId),
   ])
-  const error = weddingRes.error ?? memberRes.error ?? privateRes.error
+  const error = weddingRes.error ?? memberRes.error ?? privateRes.error ?? locksRes.error
   if (error) return { error: error.message }
   const w = weddingRes.data
   if (!w || !memberRes.data) return { error: 'No tienes acceso a esta boda.' }
@@ -57,6 +59,7 @@ export async function loadWedding(
   return {
     wedding: { ...w, ...priv },
     access: { role, canManage: w.planner_id ? role === 'planner' : role === 'couple', plannerName },
+    locks: locksRes.data ?? [],
   }
 }
 

@@ -16,7 +16,8 @@ export const requestFields = [
   'settle_days_before_event',
 ] as const
 export type RequestField = (typeof requestFields)[number]
-export type Changes = Partial<Record<RequestField, string | number | null>>
+export type Changes = Record<string, string | number | null>
+export type RequestKind = 'item_update' | 'item_new' | 'area_note' | 'menu_choice'
 
 export const statusLabels: Record<RequestStatus, string> = {
   pending: 'Pendiente',
@@ -55,14 +56,39 @@ export function formatField(field: RequestField, value: unknown, currency: strin
 const asObject = (j: Json | null): Record<string, unknown> =>
   j && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, unknown>) : {}
 
-/** Renglones "campo: antes → después" de una solicitud */
-export function changeRows(r: Pick<Row, 'changes' | 'before'>) {
+export const changesOf = (r: Pick<Row, 'changes'>) => asObject(r.changes)
+
+export type DiffRow = { key: string; label: string; before: string | null; after: string }
+
+/** Renglones "campo: antes → después" de una solicitud, ya con formato */
+export function changeRows(r: Pick<Row, 'kind' | 'changes' | 'before'>, currency: string): DiffRow[] {
   const changes = asObject(r.changes)
   const before = asObject(r.before)
+  const text = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v))
+  if (r.kind === 'menu_choice') {
+    const rows: DiffRow[] = [
+      { key: 'menu', label: 'Platillo', before: text(before.menu_name), after: text(changes.menu_name) },
+    ]
+    if ('dietary_notes' in changes && changes.dietary_notes !== before.dietary_notes) {
+      rows.push({
+        key: 'diet',
+        label: 'Alergias',
+        before: text(before.dietary_notes),
+        after: text(changes.dietary_notes),
+      })
+    }
+    return rows
+  }
+  if (r.kind === 'area_note') return []
   const pricing = changes.pricing_model ?? before.pricing_model
   return requestFields
-    .filter((f) => f in changes)
-    .map((f) => ({ field: f, label: fieldLabel(f, pricing), before: before[f], after: changes[f] }))
+    .filter((f) => f in changes && !(r.kind === 'item_new' && f === 'concept'))
+    .map((f) => ({
+      key: f,
+      label: fieldLabel(f, pricing),
+      before: r.kind === 'item_update' ? formatField(f, before[f], currency) : null,
+      after: formatField(f, changes[f], currency),
+    }))
 }
 
 export async function fetchRequests(weddingId: string) {
@@ -76,7 +102,7 @@ export async function fetchRequests(weddingId: string) {
 
 export async function createRequest(input: {
   weddingId: string
-  kind: 'item_update' | 'item_new'
+  kind: RequestKind
   itemId?: string
   changes: Changes
   before?: Changes

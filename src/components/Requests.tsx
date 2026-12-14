@@ -3,7 +3,9 @@ import type { FormEvent } from 'react'
 import { ArrowRight, Check, CircleCheck, Clock, MessageSquare, X } from 'lucide-react'
 import Modal from './Modal'
 import { cancelRequest, changeRows, createRequest, requestFields, resolveRequest, statusLabels } from '../lib/requests'
-import { formatField } from '../lib/requests'
+import { changesOf } from '../lib/requests'
+import { areaLabels } from '../lib/locks'
+import type { Area } from '../lib/locks'
 import type { ChangeRequest, Changes, RequestStatus } from '../lib/requests'
 import type { Access } from '../lib/roles'
 import type { Database } from '../lib/database.types'
@@ -20,10 +22,10 @@ const statusClass: Record<RequestStatus, string> = {
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
 export function requestTitle(r: ChangeRequest) {
-  if (r.kind === 'item_new') {
-    const concept = (r.changes as Record<string, unknown> | null)?.concept
-    return `Servicio nuevo: ${String(concept ?? '')}`
-  }
+  const c = changesOf(r)
+  if (r.kind === 'item_new') return `Servicio nuevo: ${String(c.concept ?? '')}`
+  if (r.kind === 'area_note') return `Cambio en ${(areaLabels[c.area as Area] ?? 'la boda').toLowerCase()}`
+  if (r.kind === 'menu_choice') return `Platillo de ${String(c.guest_name ?? 'un invitado')}`
   return `Cambio en ${r.item?.concept ?? 'un servicio'}`
 }
 
@@ -46,8 +48,7 @@ export function RequestCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const status = r.status as RequestStatus
-  // En un servicio nuevo el concepto ya va en el título
-  const rows = changeRows(r).filter((row) => !(r.kind === 'item_new' && row.field === 'concept'))
+  const rows = changeRows(r, currency)
   const pending = status === 'pending'
   const canResolve = pending && access.role === 'planner' && access.canManage
   const canCancel = pending && access.role === 'couple'
@@ -80,16 +81,16 @@ export function RequestCard({
       {rows.length > 0 && (
         <dl className="request-diff">
           {rows.map((row) => (
-            <div key={row.field}>
+            <div key={row.key}>
               <dt>{row.label}</dt>
               <dd>
-                {r.kind === 'item_update' && (
+                {row.before !== null && (
                   <>
-                    <span className="diff-before">{formatField(row.field, row.before, currency)}</span>
+                    <span className="diff-before">{row.before}</span>
                     <ArrowRight size={14} aria-label="cambia a" />
                   </>
                 )}
-                <strong>{formatField(row.field, row.after, currency)}</strong>
+                <strong>{row.after}</strong>
               </dd>
             </div>
           ))}

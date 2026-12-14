@@ -9,11 +9,14 @@ import type { Access, Wedding } from '../lib/roles'
 import { supabase } from '../lib/supabase'
 import { fetchRequests } from '../lib/requests'
 import type { ChangeRequest } from '../lib/requests'
+import type { Lock } from '../lib/locks'
 
 export type WeddingContext = {
   wedding: Wedding
   access: Access
   reloadWedding: () => void
+  /** Cierres de invitados, banquete y mesas (solo bodas con planner) */
+  locks: Lock[]
   /** Solicitudes de cambio (solo bodas con planner), al día en vivo */
   requests: ChangeRequest[]
   reloadRequests: () => void
@@ -24,7 +27,7 @@ const noRequests: ChangeRequest[] = []
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
   const { user } = useAuth()
-  const [data, setData] = useState<{ wedding: Wedding; access: Access } | null>(null)
+  const [data, setData] = useState<{ wedding: Wedding; access: Access; locks: Lock[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   // ?invitar=1 (recién creada por un planner): abrir directo el link para la pareja
   const [searchParams, setSearchParams] = useSearchParams()
@@ -99,7 +102,7 @@ export default function WeddingLayout() {
 
   if (error) return <p className="error">{error}</p>
   if (!data) return <p className="page-loading">Cargando boda...</p>
-  const { wedding, access } = data
+  const { wedding, access, locks } = data
   const pending = hasPlanner ? requests.filter((r) => r.status === 'pending').length : 0
 
   return (
@@ -135,6 +138,7 @@ export default function WeddingLayout() {
           <NavLink to={`/weddings/${weddingId}/vencimientos`}>Vencimientos</NavLink>
           <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
           <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
+          <NavLink to={`/weddings/${weddingId}/banquete`}>Banquete</NavLink>
           {/* La luna de miel es solo de la pareja */}
           {access.role === 'couple' && <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>}
           {/* Con planner: lo que la pareja pide y él aprueba */}
@@ -158,6 +162,7 @@ export default function WeddingLayout() {
               wedding,
               access,
               reloadWedding,
+              locks,
               requests: hasPlanner ? requests : noRequests,
               reloadRequests,
             } satisfies WeddingContext

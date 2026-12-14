@@ -21,7 +21,7 @@ export default function Requests() {
       <div className="page-head">
         <p className="page-summary">
           {planner
-            ? 'Lo que la pareja pide cambiar en tus servicios. Al aprobar, el cambio se aplica solo.'
+            ? 'Lo que la pareja pide cambiar en servicios, invitados, banquete o mesas.'
             : `Lo que maneja ${access.plannerName ?? 'su planner'} se cambia por aquí: ustedes piden y su planner aprueba.`}
         </p>
         {!planner && (

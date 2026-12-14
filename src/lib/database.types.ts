@@ -324,8 +324,10 @@ export type Database = {
       guests: {
         Row: {
           attending: boolean | null
+          dietary_notes: string | null
           group_id: string
           id: string
+          menu_option_id: string | null
           name: string
           position: number
           table_id: string | null
@@ -334,8 +336,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           attending?: boolean | null
+          dietary_notes?: string | null
           group_id: string
           id?: string
+          menu_option_id?: string | null
           name: string
           position?: number
           table_id?: string | null
@@ -343,8 +347,10 @@ export type Database = {
         }
         Update: {
           attending?: boolean | null
+          dietary_notes?: string | null
           group_id?: string
           id?: string
+          menu_option_id?: string | null
           name?: string
           position?: number
           table_id?: string | null
@@ -357,6 +363,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "guest_groups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guests_menu_fk"
+            columns: ["wedding_id", "menu_option_id"]
+            isOneToOne: false
+            referencedRelation: "menu_options"
+            referencedColumns: ["wedding_id", "id"]
           },
           {
             foreignKeyName: "guests_table_fk"
@@ -477,6 +490,42 @@ export type Database = {
             foreignKeyName: "invitation_details_wedding_id_fkey"
             columns: ["wedding_id"]
             isOneToOne: true
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      menu_options: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          position: number
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          position?: number
+          wedding_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          position?: number
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "menu_options_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
             referencedRelation: "weddings"
             referencedColumns: ["id"]
           },
@@ -694,6 +743,33 @@ export type Database = {
           },
         ]
       }
+      wedding_locks: {
+        Row: {
+          area: string
+          lock_date: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          lock_date: string
+          wedding_id: string
+        }
+        Update: {
+          area?: string
+          lock_date?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_locks_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wedding_members: {
         Row: {
           role: string
@@ -828,6 +904,10 @@ export type Database = {
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
       can_manage: { Args: { w: string }; Returns: boolean }
       cancel_change_request: { Args: { p_id: string }; Returns: undefined }
+      check_area_lock: {
+        Args: { p_area: string; w: string }
+        Returns: undefined
+      }
       couple_items_overview: {
         Args: { w: string }
         Returns: {
@@ -856,6 +936,7 @@ export type Database = {
         }[]
       }
       is_couple: { Args: { w: string }; Returns: boolean }
+      is_locked: { Args: { p_area: string; w: string }; Returns: boolean }
       is_member: { Args: { w: string }; Returns: boolean }
       is_planner: { Args: { w: string }; Returns: boolean }
       item_access: { Args: { item: string }; Returns: string }

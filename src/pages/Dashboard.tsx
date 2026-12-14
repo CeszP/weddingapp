@@ -23,6 +23,7 @@ import { formatMoney } from '../lib/money'
 import { daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { UpcomingRow } from '../lib/upcoming'
 import Modal from '../components/Modal'
+import { LocksCard } from '../components/Locks'
 import type { WeddingContext } from './WeddingLayout'
 
 type Totals = {
@@ -231,9 +232,7 @@ export default function Dashboard() {
               {planner ? 'por revisar' : 'esperando respuesta'}
             </h3>
             <p className="card-caption">
-              {planner
-                ? 'La pareja pidió cambios en tus servicios'
-                : `${access.plannerName ?? 'Su planner'} aún no responde`}
+              {planner ? 'La pareja te pidió cambios' : `${access.plannerName ?? 'Su planner'} aún no responde`}
             </p>
           </div>
           <span className="card-link">Ver →</span>
@@ -428,6 +427,8 @@ export default function Dashboard() {
           onEstimateChange={access.canManage ? applyEstimate : undefined}
         />
       )}
+
+      <LocksCard />
 
       {!planner && trip && <HoneymoonCard trip={trip} wedding={wedding} money={money} />}
 

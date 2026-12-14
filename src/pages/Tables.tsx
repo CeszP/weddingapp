@@ -11,6 +11,8 @@ import type { WeddingContext } from './WeddingLayout'
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import FamilySeatDialog from '../components/FamilySeatDialog'
+import { LockBanner, useAreaReadOnly } from '../components/Locks'
+import { lockErrorMessage } from '../lib/locks'
 import TableFillDialog from '../components/TableFillDialog'
 
 async function fetchSeating(weddingId: string) {
@@ -41,6 +43,8 @@ const UNSEATED_PREVIEW = 8
 
 export default function Tables() {
   const { wedding } = useOutletContext<WeddingContext>()
+  // Mesas cerradas: la pareja consulta e imprime; los cambios se piden
+  const readOnly = useAreaReadOnly('tables')
   const [tables, setTables] = useState<SeatingTable[]>([])
   const [groups, setGroups] = useState<GroupWithGuests[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -134,13 +138,10 @@ export default function Tables() {
         })),
       )
     } else {
-      res = await supabase
-        .from('seating_tables')
-        .update({ name: input.name.trim(), seats })
-        .eq('id', tableForm.id)
+      res = await supabase.from('seating_tables').update({ name: input.name.trim(), seats }).eq('id', tableForm.id)
     }
     setSaving(false)
-    if (res.error) return setError(res.error.message)
+    if (res.error) return setError(lockErrorMessage(res.error.message))
     setTableForm(null)
     reload()
   }
@@ -171,6 +172,7 @@ export default function Tables() {
   return (
     <div className="tables-page">
       <h2 className="print-title">{wedding.name} · Mesas</h2>
+      <LockBanner area="tables" />
 
       {tables.length > 0 && (
         <div className="page-head">
@@ -182,16 +184,18 @@ export default function Tables() {
             <button type="button" className="secondary btn-icon" onClick={() => window.print()}>
               <Printer size={18} /> Imprimir
             </button>
-            <button type="button" className="btn-icon" onClick={openNew}>
-              <Plus size={18} /> Nuevas mesas
-            </button>
+            {!readOnly && (
+              <button type="button" className="btn-icon" onClick={openNew}>
+                <Plus size={18} /> Nuevas mesas
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {error && !modalOpen && <p className="error">{error}</p>}
 
-      {plan.stale.count > 0 && (
+      {plan.stale.count > 0 && !readOnly && (
         <div className="seating-notice">
           <CircleAlert size={18} aria-hidden />
           <p>
@@ -210,7 +214,9 @@ export default function Tables() {
           <aside className="card unseated">
             <div className="unseated-head">
               <h3>Sin mesa</h3>
-              {unseatedSeats > 0 && <span className="card-caption">{plural(unseatedSeats, 'persona', 'personas')}</span>}
+              {unseatedSeats > 0 && (
+                <span className="card-caption">{plural(unseatedSeats, 'persona', 'personas')}</span>
+              )}
             </div>
             {plan.capacity < plan.needed && (
               <p className="field-hint over-estimate">
@@ -247,7 +253,12 @@ export default function Tables() {
                 <ul className="unseated-list">
                   {unseatedShown.map((u) => (
                     <li key={u.group.id}>
-                      <button type="button" className="unseated-item" onClick={() => setSeating(u.group)}>
+                      <button
+                        type="button"
+                        className="unseated-item"
+                        onClick={() => setSeating(u.group)}
+                        disabled={readOnly}
+                      >
                         <span className="unseated-name">
                           {u.group.name}
                           <span className="unseated-meta">
@@ -288,22 +299,29 @@ export default function Tables() {
                     <span className={`table-count ${over ? 'over' : ''}`}>
                       {p.used} de {p.table.seats}
                     </span>
-                    <div className="table-icons">
-                      <button type="button" className="icon-btn" title="Editar mesa" onClick={() => openEdit(p.table)}>
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Borrar mesa"
-                        onClick={() => {
-                          setError(null)
-                          setDeleting(p)
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    {!readOnly && (
+                      <div className="table-icons">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Editar mesa"
+                          onClick={() => openEdit(p.table)}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Borrar mesa"
+                          onClick={() => {
+                            setError(null)
+                            setDeleting(p)
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="progress">
                     <div
@@ -330,7 +348,8 @@ export default function Tables() {
                               type="button"
                               className={`table-family ${f.going.length === 0 ? 'stale' : ''}`}
                               onClick={() => setSeating(f.group)}
-                              title="Cambiar de mesa"
+                              title={readOnly ? undefined : 'Cambiar de mesa'}
+                              disabled={readOnly}
                             >
                               <span className="table-family-head">
                                 <span className="table-family-name">{f.group.name}</span>
@@ -351,7 +370,7 @@ export default function Tables() {
                     </ul>
                   )}
 
-                  {plan.unseated.length > 0 && (
+                  {plan.unseated.length > 0 && !readOnly && (
                     <button type="button" className="link add-row table-add" onClick={() => setFillingId(p.table.id)}>
                       + Sentar familias aquí
                     </button>
@@ -378,9 +397,11 @@ export default function Tables() {
               Hoy tienen <strong>{plan.needed}</strong> personas por acomodar.
             </p>
           )}
-          <button type="button" className="btn-icon" onClick={openNew}>
-            <Plus size={18} /> Crear mesas
-          </button>
+          {!readOnly && (
+            <button type="button" className="btn-icon" onClick={openNew}>
+              <Plus size={18} /> Crear mesas
+            </button>
+          )}
         </section>
       )}
 
