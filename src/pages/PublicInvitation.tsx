@@ -7,6 +7,7 @@ import { formatLongDate, todayISO } from '../lib/dates'
 import { coverUrl } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
+import { asTemplate } from '../lib/templates'
 
 type Invitation = {
   wedding: { id: string; name: string; event_date: string | null }
@@ -135,7 +136,7 @@ export default function PublicInvitation() {
   const status = inv.group.rsvp_status
 
   return (
-    <div className="invitation-page">
+    <div className={`invitation-page tpl-${asTemplate(inv.details?.template)}`}>
       <InvitationView
         weddingName={inv.wedding.name}
         eventDate={inv.wedding.event_date}

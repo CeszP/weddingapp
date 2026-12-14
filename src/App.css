@@ -4397,3 +4397,472 @@ button.package-item:hover {
     align-self: center;
   }
 }
+
+/* ===== Plantillas de invitación =====
+   Cada plantilla redefine los colores y fuentes de la app dentro de la invitación,
+   así el formulario de confirmación también toma su estilo. Paletas fijas: la invitación
+   se ve igual para todos, sin importar el modo oscuro de cada invitado. */
+.tpl-clasica {
+  color-scheme: light;
+  --inv-bg: #fffaf4;
+  --text: #6e5d53;
+  --text-h: #2b1d17;
+  --border: #ecdfd3;
+  --accent: #c24e36;
+  --on-accent: #fff;
+  --accent-bg: rgba(194, 78, 54, 0.1);
+  --accent-border: rgba(194, 78, 54, 0.5);
+  --gold: #b7862b;
+  --gold-bg: rgba(183, 134, 43, 0.14);
+  --input-bg: #fff;
+  --input-border: #d6c3b3;
+  --focus-ring: rgba(194, 78, 54, 0.28);
+  --success: #4a7c3a;
+  --danger: #b42318;
+  --heading: 'Fraunces Variable', Georgia, serif;
+}
+
+.tpl-jardin {
+  color-scheme: light;
+  --inv-bg: #f6f4ec;
+  --text: #5f6657;
+  --text-h: #2f3b2c;
+  --border: #dfe3d3;
+  --accent: #5c7a52;
+  --on-accent: #fff;
+  --accent-bg: rgba(92, 122, 82, 0.1);
+  --accent-border: rgba(92, 122, 82, 0.45);
+  --gold: #7d8f4e;
+  --gold-bg: rgba(163, 177, 138, 0.22);
+  --input-bg: #fff;
+  --input-border: #c9d0bd;
+  --focus-ring: rgba(92, 122, 82, 0.28);
+  --success: #4a7c3a;
+  --danger: #b42318;
+  --heading: 'Cormorant Garamond Variable', Georgia, serif;
+  --inv-names-font: 'Cormorant Garamond Variable', Georgia, serif;
+  --inv-names-size: 58px;
+  --inv-names-weight: 500;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cpath d='M6 12h108' stroke='black' fill='none'/%3E%3Cpath d='M60 12c-5-7-13-9-19-6 5 1 12 3 19 6zm0 0c5-7 13-9 19-6-5 1-12 3-19 6zm0 0c-5 7-13 9-19 6 5-1 12-3 19-6zm0 0c5 7 13 9 19 6-5-1-12-3-19-6z'/%3E%3Ccircle cx='60' cy='12' r='2'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 24px;
+}
+
+.tpl-romantica {
+  color-scheme: light;
+  --inv-bg: #fcf3f1;
+  --text: #7a5c60;
+  --text-h: #4a2a30;
+  --border: #f0dcd9;
+  --accent: #b05a6e;
+  --on-accent: #fff;
+  --accent-bg: rgba(176, 90, 110, 0.1);
+  --accent-border: rgba(176, 90, 110, 0.45);
+  --gold: #b0707d;
+  --gold-bg: rgba(217, 165, 172, 0.25);
+  --input-bg: #fff;
+  --input-border: #e6c9c6;
+  --focus-ring: rgba(176, 90, 110, 0.28);
+  --success: #4a7c3a;
+  --danger: #b42318;
+  --heading: 'Cormorant Garamond Variable', Georgia, serif;
+  --inv-names-font: 'Great Vibes', 'Cormorant Garamond Variable', cursive;
+  --inv-names-size: 66px;
+  --inv-names-weight: 400;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 20'%3E%3Cpath d='M4 11c18 0 26-7 40-2M116 11c-18 0-26-7-40-2' stroke='black' fill='none'/%3E%3Cpath d='M60 17.5 53.2 11a4 4 0 0 1 6.8-5 4 4 0 0 1 6.8 5z'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 20px;
+}
+
+.tpl-moderna {
+  color-scheme: light;
+  --inv-bg: #ffffff;
+  --text: #5a5a5a;
+  --text-h: #111111;
+  --border: #e6e6e6;
+  --accent: #111111;
+  --on-accent: #fff;
+  --accent-bg: rgba(17, 17, 17, 0.06);
+  --accent-border: rgba(17, 17, 17, 0.4);
+  --gold: #111111;
+  --gold-bg: rgba(17, 17, 17, 0.06);
+  --input-bg: #fff;
+  --input-border: #cfcfcf;
+  --focus-ring: rgba(17, 17, 17, 0.2);
+  --success: #3d6e30;
+  --danger: #b42318;
+  --heading: 'Montserrat Variable', 'DM Sans Variable', sans-serif;
+  --inv-names-font: 'Montserrat Variable', 'DM Sans Variable', sans-serif;
+  --inv-names-size: 38px;
+  --inv-names-weight: 300;
+  --orn-w: 40px;
+  --orn-h: 2px;
+}
+
+.tpl-noche {
+  color-scheme: dark;
+  --inv-bg: #121826;
+  --text: #b9c0cf;
+  --text-h: #f4efe6;
+  --border: rgba(212, 178, 106, 0.22);
+  --accent: #d4b26a;
+  --on-accent: #121826;
+  --accent-bg: rgba(212, 178, 106, 0.12);
+  --accent-border: rgba(212, 178, 106, 0.5);
+  --gold: #d4b26a;
+  --gold-bg: rgba(212, 178, 106, 0.12);
+  --input-bg: #1b2333;
+  --input-border: #39445a;
+  --focus-ring: rgba(212, 178, 106, 0.35);
+  --success: #9bcf86;
+  --danger: #f28b82;
+  --heading: 'Playfair Display Variable', Georgia, serif;
+  --inv-names-font: 'Playfair Display Variable', Georgia, serif;
+  --inv-names-size: 50px;
+  --inv-names-weight: 500;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12'%3E%3Cpath d='M2 6h44M74 6h44' stroke='black' fill='none'/%3E%3Cpath d='M60 0l6 6-6 6-6-6z'/%3E%3Ccircle cx='49' cy='6' r='1.5'/%3E%3Ccircle cx='71' cy='6' r='1.5'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 12px;
+}
+
+/* Fondo de la plantilla en toda la pantalla (la app vive en una columna de 960 px) */
+.invitation-page[class*='tpl-'] {
+  min-height: 100svh;
+  box-sizing: border-box;
+  background: var(--inv-bg);
+  box-shadow: 0 0 0 100vmax var(--inv-bg);
+  clip-path: inset(0 -100vmax);
+}
+
+/* Vista previa del editor: la invitación como una tarjeta con su fondo */
+.invitation-preview .invitation[class*='tpl-'] {
+  width: 100%;
+  background: var(--inv-bg);
+  border-radius: 14px;
+  overflow: hidden;
+  padding-bottom: 32px;
+  box-shadow: var(--shadow);
+}
+
+.invitation-top {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.invitation h1 {
+  font-family: var(--inv-names-font, var(--heading));
+  font-size: var(--inv-names-size, 48px);
+  font-weight: var(--inv-names-weight, 500);
+  line-height: 1.15;
+}
+
+/* Adornos: una línea en la clásica, la figura de cada plantilla en las demás */
+.invitation-ornament {
+  display: none;
+}
+
+.invitation[class*='tpl-'] .invitation-section {
+  border-top: none;
+  padding-top: 0;
+}
+
+.invitation[class*='tpl-'] .invitation-section::before,
+.invitation:not(.tpl-clasica) .invitation-ornament {
+  content: '';
+  display: block;
+  flex: none;
+  align-self: center;
+  width: var(--orn-w, 100%);
+  height: var(--orn-h, 1px);
+  margin: 0 auto 22px;
+  background: var(--orn-color, var(--accent-border));
+  -webkit-mask: var(--orn, none) center / contain no-repeat;
+  mask: var(--orn, none) center / contain no-repeat;
+}
+
+.tpl-clasica .invitation-section::before {
+  align-self: stretch;
+  background: var(--border);
+}
+
+.invitation:not(.tpl-clasica) .invitation-ornament {
+  margin: -8px auto -6px;
+}
+
+.tpl-noche .invitation-section::before,
+.tpl-noche .invitation-ornament {
+  --orn-color: var(--accent);
+}
+
+/* Jardín: foto en arco con un marco fino */
+.tpl-jardin .invitation-cover {
+  width: min(340px, calc(100% - 72px));
+  margin: 32px auto 0;
+  aspect-ratio: 3 / 4;
+  border-radius: 999px 999px 16px 16px;
+  outline: 1px solid var(--accent-border);
+  outline-offset: 8px;
+}
+
+/* Romántica: foto en círculo con doble aro */
+.tpl-romantica .invitation-cover {
+  width: min(280px, calc(100% - 96px));
+  margin: 40px auto 4px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 10px var(--inv-bg),
+    0 0 0 11px var(--accent-border),
+    0 0 0 18px var(--inv-bg),
+    0 0 0 19px var(--accent-border);
+}
+
+.tpl-jardin .no-cover .invitation-cover-empty,
+.tpl-romantica .no-cover .invitation-cover-empty {
+  display: none;
+}
+
+.tpl-jardin .no-cover,
+.tpl-romantica .no-cover {
+  padding-top: 40px;
+}
+
+.tpl-romantica .invitation h1 {
+  margin: 4px 0 8px;
+  letter-spacing: 0;
+}
+
+/* Moderna y Noche: los nombres van encima de la foto */
+.tpl-moderna .invitation-top,
+.tpl-noche .invitation-top {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+}
+
+.tpl-moderna .invitation-top > *,
+.tpl-noche .invitation-top > * {
+  grid-area: 1 / 1;
+}
+
+.tpl-moderna .invitation-cover,
+.tpl-noche .invitation-cover {
+  aspect-ratio: 4 / 5;
+  border-radius: 0 !important;
+}
+
+.tpl-moderna .no-cover .invitation-cover-empty,
+.tpl-noche .no-cover .invitation-cover-empty {
+  aspect-ratio: auto;
+  height: auto;
+  min-height: 360px;
+}
+
+.tpl-moderna .invitation-cover-empty {
+  background: #111;
+}
+
+.tpl-noche .invitation-cover-empty {
+  background: radial-gradient(circle at 50% 30%, #24304a, #121826 70%);
+}
+
+.tpl-moderna .invitation-hero,
+.tpl-noche .invitation-hero {
+  align-self: end;
+  margin: 0;
+  padding: 72px 24px 32px;
+  position: relative;
+}
+
+.tpl-moderna .invitation-hero {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+  --text-h: #fff;
+  --text: rgba(255, 255, 255, 0.82);
+  --gold: rgba(255, 255, 255, 0.85);
+}
+
+.tpl-noche .invitation-hero {
+  background: linear-gradient(to top, #121826 8%, rgba(18, 24, 38, 0));
+}
+
+.tpl-moderna .invitation-hero h1,
+.tpl-moderna .invitation-hero .invitation-date,
+.tpl-noche .invitation-hero h1,
+.tpl-noche .invitation-hero .invitation-date {
+  color: var(--text-h);
+}
+
+.tpl-moderna .invitation-hero .invitation-countdown,
+.tpl-noche .invitation-hero .invitation-countdown {
+  color: var(--text);
+}
+
+.tpl-moderna .invitation h1 {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.tpl-moderna .invitation-date {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+.tpl-moderna .invitation-section h2 {
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+.tpl-moderna .invitation-message {
+  font-style: normal;
+  font-size: 16px;
+}
+
+.tpl-moderna .invitation-for .invitation-to {
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.tpl-jardin .invitation-section h2,
+.tpl-romantica .invitation-section h2 {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.tpl-jardin .invitation-message,
+.tpl-romantica .invitation-message {
+  font-size: 21px;
+}
+
+.tpl-jardin .invitation-date,
+.tpl-romantica .invitation-date {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+@media (min-width: 600px) {
+  .invitation-page .tpl-moderna .invitation-top,
+  .invitation-page .tpl-noche .invitation-top {
+    border-radius: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .tpl-romantica .invitation h1 {
+    font-size: 54px;
+  }
+
+  .tpl-jardin .invitation h1 {
+    font-size: 46px;
+  }
+
+  .tpl-moderna .invitation h1 {
+    font-size: 30px;
+  }
+
+  .tpl-noche .invitation h1 {
+    font-size: 40px;
+  }
+}
+
+/* Selector de plantilla en el editor */
+.template-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.template-option {
+  position: relative;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.template-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.template-sample {
+  height: 128px;
+  border-radius: 10px;
+  border: 1px solid #00000014;
+  background: var(--inv-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  box-sizing: border-box;
+  text-align: center;
+  overflow: hidden;
+}
+
+.template-sample .sample-names {
+  font-family: var(--inv-names-font, var(--heading));
+  font-weight: var(--inv-names-weight, 500);
+  font-size: 22px;
+  line-height: 1.15;
+  color: var(--text-h);
+}
+
+.tpl-romantica .sample-names {
+  font-size: 28px;
+}
+
+.tpl-moderna .sample-names {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.template-sample .sample-date {
+  font-size: 11px;
+  color: var(--text);
+}
+
+.template-sample .invitation-ornament {
+  display: block;
+  width: var(--orn-w, 60px);
+  height: var(--orn-h, 1px);
+  max-width: 80px;
+  background: var(--orn-color, var(--accent-border));
+  -webkit-mask: var(--orn, none) center / contain no-repeat;
+  mask: var(--orn, none) center / contain no-repeat;
+}
+
+.tpl-noche .template-sample .invitation-ornament {
+  --orn-color: var(--accent);
+}
+
+.template-option-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--text);
+}
+
+.template-option-label strong {
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.template-option:has(input:checked) .template-sample {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.template-option:has(input:focus-visible) .template-sample {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}

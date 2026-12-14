@@ -446,6 +446,7 @@ export type Database = {
           reception_name: string | null
           reception_time: string | null
           rsvp_deadline: string | null
+          template: string
           updated_at: string
           wedding_id: string
         }
@@ -466,6 +467,7 @@ export type Database = {
           reception_name?: string | null
           reception_time?: string | null
           rsvp_deadline?: string | null
+          template?: string
           updated_at?: string
           wedding_id: string
         }
@@ -485,6 +487,7 @@ export type Database = {
           reception_name?: string | null
           reception_time?: string | null
           rsvp_deadline?: string | null
+          template?: string
           updated_at?: string
           wedding_id?: string
         }

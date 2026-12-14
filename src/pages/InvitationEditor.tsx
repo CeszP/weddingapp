@@ -6,9 +6,13 @@ import { supabase } from '../lib/supabase'
 import { asGifts, asItinerary, compressImage, COVERS_BUCKET, coverUrl } from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
+import { formatLongDate } from '../lib/dates'
+import { asTemplate, loadTemplateFonts, templates } from '../lib/templates'
+import type { TemplateId } from '../lib/templates'
 import type { WeddingContext } from './WeddingLayout'
 
 type Form = {
+  template: TemplateId
   cover_path: string | null
   message: string
   ceremony_name: string
@@ -27,6 +31,7 @@ type Form = {
 }
 
 const emptyForm: Form = {
+  template: 'clasica',
   cover_path: null,
   message: '',
   ceremony_name: '',
@@ -46,6 +51,7 @@ const emptyForm: Form = {
 
 function toForm(d: InvitationDetails): Form {
   return {
+    template: asTemplate(d.template),
     cover_path: d.cover_path,
     message: d.message ?? '',
     ceremony_name: d.ceremony_name ?? '',
@@ -70,6 +76,7 @@ const orNull = (s: string) => s.trim() || null
 function toRow(f: Form, weddingId: string) {
   return {
     wedding_id: weddingId,
+    template: f.template,
     cover_path: f.cover_path,
     message: orNull(f.message),
     ceremony_name: orNull(f.ceremony_name),
@@ -98,6 +105,9 @@ export default function InvitationEditor() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  // Las muestras del selector necesitan las fuentes de todas las plantillas
+  useEffect(() => templates.forEach((t) => loadTemplateFonts(t.id)), [])
 
   useEffect(() => {
     let cancelled = false
@@ -137,9 +147,7 @@ export default function InvitationEditor() {
     try {
       const blob = await compressImage(file)
       const path = `${wedding.id}/${Date.now()}.webp`
-      const { error } = await supabase.storage
-        .from(COVERS_BUCKET)
-        .upload(path, blob, { contentType: 'image/webp' })
+      const { error } = await supabase.storage.from(COVERS_BUCKET).upload(path, blob, { contentType: 'image/webp' })
       if (error) throw error
       set({ cover_path: path })
     } catch (err) {
@@ -203,6 +211,34 @@ export default function InvitationEditor() {
       </div>
 
       <fieldset>
+        <legend>Diseño</legend>
+        <div className="template-picker" role="radiogroup" aria-label="Diseño de la invitación">
+          {templates.map((t) => (
+            <label key={t.id} className="template-option">
+              <input
+                type="radio"
+                name="template"
+                value={t.id}
+                checked={f.template === t.id}
+                onChange={() => set({ template: t.id })}
+              />
+              <span className={`template-sample tpl-${t.id}`} aria-hidden>
+                <span className="sample-names">{wedding.name}</span>
+                <span className="invitation-ornament" />
+                <span className="sample-date">
+                  {wedding.event_date ? formatLongDate(wedding.event_date) : 'Fecha de la boda'}
+                </span>
+              </span>
+              <span className="template-option-label">
+                <strong>{t.name}</strong>
+                {t.description}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>Portada</legend>
         <div className="cover-field">
           {cover ? (
@@ -215,11 +251,21 @@ export default function InvitationEditor() {
           <div className="cover-actions">
             <p className="field-hint">Una foto de ustedes. Se ajusta sola para que cargue rápido.</p>
             <div className="inline-actions">
-              <button type="button" className="secondary btn-icon" onClick={() => fileRef.current?.click()} disabled={uploading}>
+              <button
+                type="button"
+                className="secondary btn-icon"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading}
+              >
                 <ImagePlus size={16} /> {uploading ? 'Subiendo...' : cover ? 'Cambiar foto' : 'Subir foto'}
               </button>
               {cover && (
-                <button type="button" className="icon-btn" onClick={() => set({ cover_path: null })} title="Quitar foto">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => set({ cover_path: null })}
+                  title="Quitar foto"
+                >
                   <Trash2 size={18} />
                 </button>
               )}
@@ -292,13 +338,17 @@ export default function InvitationEditor() {
             <input
               type="time"
               value={it.time}
-              onChange={(e) => set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)) })}
+              onChange={(e) =>
+                set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)) })
+              }
               aria-label={`Hora ${i + 1}`}
               required
             />
             <input
               value={it.label}
-              onChange={(e) => set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
+              onChange={(e) =>
+                set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })
+              }
               placeholder="Cena, primer baile, fiesta..."
               aria-label={`Momento ${i + 1}`}
               required
@@ -313,7 +363,11 @@ export default function InvitationEditor() {
             </button>
           </div>
         ))}
-        <button type="button" className="link add-row" onClick={() => set({ itinerary: [...f.itinerary, { time: '', label: '' }] })}>
+        <button
+          type="button"
+          className="link add-row"
+          onClick={() => set({ itinerary: [...f.itinerary, { time: '', label: '' }] })}
+        >
           + Agregar momento
         </button>
       </fieldset>
@@ -336,7 +390,11 @@ export default function InvitationEditor() {
         <legend>Mesa de regalos (opcional)</legend>
         <label>
           Nota
-          <textarea {...field('gifts_note')} rows={2} placeholder="Lluvia de sobres, o los datos para una transferencia" />
+          <textarea
+            {...field('gifts_note')}
+            rows={2}
+            placeholder="Lluvia de sobres, o los datos para una transferencia"
+          />
         </label>
         {f.gifts.map((g, i) => (
           <div key={i} className="pair-row gift-row">
@@ -364,7 +422,11 @@ export default function InvitationEditor() {
             </button>
           </div>
         ))}
-        <button type="button" className="link add-row" onClick={() => set({ gifts: [...f.gifts, { label: '', url: '' }] })}>
+        <button
+          type="button"
+          className="link add-row"
+          onClick={() => set({ gifts: [...f.gifts, { label: '', url: '' }] })}
+        >
           + Agregar mesa de regalos
         </button>
       </fieldset>

@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Church, Clock, Gift as GiftIcon, MapPin, PartyPopper, Shirt } from 'lucide-react'
 import { daysUntil } from '../lib/dates'
 import { asGifts, asItinerary, formatFullDate, formatTime, mapLink } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
+import { asTemplate, loadTemplateFonts } from '../lib/templates'
 
 type Props = {
   weddingName: string
@@ -22,25 +24,30 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   const days = eventDate ? daysUntil(eventDate) : null
   const itinerary = asItinerary(d.itinerary).filter((i) => i.label)
   const gifts = asGifts(d.gifts).filter((g) => g.label)
+  const template = asTemplate(d.template)
+
+  useEffect(() => loadTemplateFonts(template), [template])
 
   return (
-    <article className="invitation">
-      {cover ? (
-        <img className="invitation-cover" src={cover} alt="" />
-      ) : (
-        <div className="invitation-cover invitation-cover-empty" aria-hidden />
-      )}
-
-      <header className="invitation-hero">
-        <p className="invitation-kicker">Nos casamos</p>
-        <h1>{weddingName}</h1>
-        {eventDate && <p className="invitation-date">{formatFullDate(eventDate)}</p>}
-        {days !== null && days > 0 && (
-          <p className="invitation-countdown">
-            {days === 1 ? '¡Es mañana!' : `Faltan ${days} días`}
-          </p>
+    <article className={`invitation tpl-${template}`}>
+      {/* Portada y nombres juntos: según la plantilla, los nombres van debajo o encima de la foto */}
+      <div className={`invitation-top ${cover ? '' : 'no-cover'}`}>
+        {cover ? (
+          <img className="invitation-cover" src={cover} alt="" />
+        ) : (
+          <div className="invitation-cover invitation-cover-empty" aria-hidden />
         )}
-      </header>
+
+        <header className="invitation-hero">
+          <p className="invitation-kicker">Nos casamos</p>
+          <h1>{weddingName}</h1>
+          {eventDate && <p className="invitation-date">{formatFullDate(eventDate)}</p>}
+          {days !== null && days > 0 && (
+            <p className="invitation-countdown">{days === 1 ? '¡Es mañana!' : `Faltan ${days} días`}</p>
+          )}
+        </header>
+      </div>
+      <div className="invitation-ornament" aria-hidden />
 
       <section className="invitation-for">
         <p className="invitation-to">{groupName}</p>
