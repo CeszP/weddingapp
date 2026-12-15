@@ -43,7 +43,8 @@ Deno.serve(async (req) => {
             },
             { onConflict: 'wedding_id', ignoreDuplicates: true },
           )
-          if (error) throw error
+          if (isGone(error)) console.warn('compra de una boda que ya no existe', session.id)
+          else if (error) throw error
         }
         if (session.mode === 'subscription' && session.subscription) {
           const sub = await stripe.subscriptions.retrieve(session.subscription as string)
@@ -75,7 +76,11 @@ async function saveSubscription(sub: Stripe.Subscription) {
       .maybeSingle()
     userId = data?.user_id
   }
-  if (!userId) throw new Error(`suscripción ${sub.id} sin usuario`)
+  // Sin usuario no hay a quién guardarle nada; reintentar no lo arregla
+  if (!userId) {
+    console.warn('suscripción sin usuario', sub.id)
+    return
+  }
 
   // Un aviso atrasado de una suscripción vieja no debe pisar una nueva que sí está activa
   const live = ['active', 'trialing', 'past_due']
@@ -108,5 +113,11 @@ async function saveSubscription(sub: Stripe.Subscription) {
     },
     { onConflict: 'user_id' },
   )
-  if (error) throw error
+  if (isGone(error)) console.warn('suscripción de una cuenta que ya no existe', sub.id)
+  else if (error) throw error
+}
+
+// La cuenta o la boda se borró: el aviso se da por recibido para que Stripe no lo reintente por días
+function isGone(error: { code?: string } | null) {
+  return error?.code === '23503'
 }

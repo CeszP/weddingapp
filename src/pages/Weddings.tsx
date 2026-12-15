@@ -209,7 +209,7 @@ export default function Weddings() {
       <main className="app-main">
         {loading && <p className="page-loading">Cargando...</p>}
         {error && !showCreate && !showPlanner && <p className="error">{error}</p>}
-        <PaymentBanner state={payment.state} what="Tu suscripción" onDismiss={payment.dismiss} />
+        <PaymentBanner state={payment.state} done="Tu suscripción ya está activa." onDismiss={payment.dismiss} />
         {isPlanner && quota && <PlannerPlan quota={quota} subscription={subscription} />}
 
         {!loading && weddings.length === 0 && (

@@ -96,18 +96,19 @@ export function usePaymentReturn(active: boolean, reload: () => void) {
 
 export function PaymentBanner({
   state,
-  what,
+  done,
   onDismiss,
 }: {
   state: string | null
-  what: string
+  /** Frase completa al confirmarse ("Premium ya está activo."): así concuerda el género */
+  done: string
   onDismiss: () => void
 }) {
   if (!state) return null
   if (state === 'done')
     return (
       <p className="info payment-banner">
-        <CircleCheck size={16} aria-hidden /> ¡Listo! {what} ya está activo.{' '}
+        <CircleCheck size={16} aria-hidden /> ¡Listo! {done}{' '}
         <button type="button" className="link" onClick={onDismiss}>
           Cerrar
         </button>

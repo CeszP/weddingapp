@@ -228,7 +228,7 @@ export default function InvitationEditor() {
         </button>
       </div>
 
-      <PaymentBanner state={payment.state} what="Premium" onDismiss={payment.dismiss} />
+      <PaymentBanner state={payment.state} done="Premium ya está activo." onDismiss={payment.dismiss} />
 
       <fieldset>
         <legend>Diseño</legend>
