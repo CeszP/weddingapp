@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { CalendarCheck, Check, Plane } from 'lucide-react'
+import { CalendarCheck, Check, Lock, Plane } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { daysUntil, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
@@ -11,9 +11,10 @@ import type { WeddingContext } from './WeddingLayout'
 
 type Filter = 'all' | PayerType
 
-
 export default function Upcoming() {
-  const { wedding } = useOutletContext<WeddingContext>()
+  const { wedding, access } = useOutletContext<WeddingContext>()
+  // Cada lado registra los pagos de sus propios gastos (la base no deja tocar los del otro)
+  const canMark = (r: UpcomingRow) => !r.owner || r.owner === access.role
   const [rows, setRows] = useState<UpcomingRow[]>([])
   const [filter, setFilter] = useState<Filter>('all')
   // Vencimiento que se está marcando como pagado (modal de confirmación)
@@ -92,13 +93,7 @@ export default function Upcoming() {
             </dl>
             <label>
               Fecha de pago
-              <input
-                type="date"
-                required
-                max={todayISO()}
-                value={paidOn}
-                onChange={(e) => setPaidOn(e.target.value)}
-              />
+              <input type="date" required max={todayISO()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
             </label>
           </>
         )}
@@ -106,19 +101,19 @@ export default function Upcoming() {
 
       {rows.length > 0 && (
         <div className="page-head">
-        <div className="chips">
-          {filters.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              className={`chip ${filter === f.value ? 'active' : ''}`}
-              onClick={() => setFilter(f.value)}
-            >
-              {f.label}
-              <span className="chip-amount">{formatMoney(sumOf(f.value), wedding.currency)}</span>
-            </button>
-          ))}
-        </div>
+          <div className="chips">
+            {filters.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                className={`chip ${filter === f.value ? 'active' : ''}`}
+                onClick={() => setFilter(f.value)}
+              >
+                {f.label}
+                <span className="chip-amount">{formatMoney(sumOf(f.value), wedding.currency)}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -156,9 +151,18 @@ export default function Upcoming() {
                 <span className={`upcoming-days ${status}`}>{daysLabel(days)}</span>
               </div>
 
-              <button type="button" className="secondary btn-icon" onClick={() => askMarkPaid(r)}>
-                <Check size={16} /> Marcar pagado
-              </button>
+              {canMark(r) ? (
+                <button type="button" className="secondary btn-icon" onClick={() => askMarkPaid(r)}>
+                  <Check size={16} /> Marcar pagado
+                </button>
+              ) : (
+                <span className="upcoming-managed">
+                  <Lock size={14} aria-hidden />
+                  {access.role === 'planner'
+                    ? 'Lo registra la pareja'
+                    : `Lo registra ${access.plannerName ?? 'tu planner'}`}
+                </span>
+              )}
             </li>
           )
         })}

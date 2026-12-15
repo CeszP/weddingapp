@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { MessageSquarePlus, Pencil, Plus, Printer, Search, Trash2, TriangleAlert, Utensils } from 'lucide-react'
+import { MessageSquarePlus, Pencil, Plus, Printer, Search, Trash2, TriangleAlert, Utensils, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { formatMoney } from '../lib/money'
 import { fetchGroups } from '../lib/guests'
 import type { Guest, GroupWithGuests } from '../lib/guests'
 import { lockErrorMessage } from '../lib/locks'
@@ -18,23 +19,41 @@ type Table = { id: string; name: string; position: number }
 type Person = Guest & { family: string; tableId: string | null }
 type Filter = 'all' | 'missing' | 'diet'
 
+// Gasto de la boda con el que se puede comparar el costo de los platillos
+type BudgetOption = { id: string; concept: string; pricing_model: string; amount: number | null; total: number }
+
 async function fetchBanquet(weddingId: string) {
-  const [menuRes, groupsRes, tablesRes] = await Promise.all([
+  const [menuRes, groupsRes, tablesRes, itemsRes, totalsRes] = await Promise.all([
     supabase.from('menu_options').select('*').eq('wedding_id', weddingId).order('position').order('created_at'),
     fetchGroups(weddingId),
     supabase.from('seating_tables').select('id, name, position').eq('wedding_id', weddingId).order('position'),
+    supabase
+      .from('budget_items')
+      .select('id, concept, pricing_model, amount')
+      .eq('wedding_id', weddingId)
+      .eq('scope', 'wedding')
+      .order('concept'),
+    supabase.from('item_totals').select('id, total').eq('wedding_id', weddingId).eq('scope', 'wedding'),
   ])
   const error = menuRes.error?.message ?? groupsRes.error ?? tablesRes.error?.message ?? null
-  return { error, menu: menuRes.data ?? [], groups: groupsRes.groups, tables: tablesRes.data ?? [] }
+  const totals = new Map((totalsRes.data ?? []).map((t) => [t.id, t.total ?? 0]))
+  const items: BudgetOption[] = (itemsRes.data ?? []).map((i) => ({ ...i, total: totals.get(i.id) ?? 0 }))
+  return { error, menu: menuRes.data ?? [], groups: groupsRes.groups, tables: tablesRes.data ?? [], items }
 }
 
 // /banquete — menú de la boda, lo que eligió cada invitado, alergias y conteo por mesa para el salón
 export default function Banquet() {
-  const { wedding, access, reloadRequests, requests } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadRequests, requests, reloadWedding } = useOutletContext<WeddingContext>()
   const readOnly = useAreaReadOnly('menu')
   const [menu, setMenu] = useState<MenuOption[]>([])
   const [groups, setGroups] = useState<GroupWithGuests[]>([])
   const [tables, setTables] = useState<Table[]>([])
+  const [budgetItems, setBudgetItems] = useState<BudgetOption[]>([])
+  // Con el interruptor apagado, el organizador asigna el platillo de cada quien
+  // Se ve al instante mientras se guarda; si falla, vuelve a lo que tiene la boda
+  const [pending, setPending] = useState<{ guests_choose_menu?: boolean; menu_budget_item_id?: string | null }>({})
+  const choose = pending.guests_choose_menu ?? wedding.guests_choose_menu
+  const linkedId = 'menu_budget_item_id' in pending ? pending.menu_budget_item_id : wedding.menu_budget_item_id
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -49,6 +68,7 @@ export default function Banquet() {
     setMenu(res.menu)
     setGroups(res.groups)
     setTables(res.tables)
+    setBudgetItems(res.items)
     setLoaded(true)
   }, [])
 
@@ -100,6 +120,38 @@ export default function Banquet() {
   const missing = people.filter((p) => !p.menu_option_id)
   const withDiet = people.filter((p) => p.dietary_notes)
   const tableName = (id: string | null) => tables.find((t) => t.id === id)?.name ?? null
+  const missingLabel = choose ? 'Sin elegir' : 'Sin asignar'
+  const money = (n: number) => formatMoney(n, wedding.currency)
+
+  // Costo según los platillos de cada quien; solo si al menos un platillo tiene precio
+  const cost = menu.some((m) => m.price != null)
+    ? (() => {
+        let total = 0
+        let plates = 0
+        let unpriced = 0
+        for (const p of people) {
+          const dish = menu.find((m) => m.id === p.menu_option_id)
+          if (!dish) continue
+          if (dish.price == null) unpriced++
+          else {
+            total += dish.price
+            plates++
+          }
+        }
+        // Para proyectar: los invitados estimados o, si no hay, confirmados más pases sin responder
+        const expected = wedding.guest_estimate || people.length + pendingPasses
+        return { total, plates, unpriced, average: plates ? total / plates : 0, expected }
+      })()
+    : null
+  const linked = budgetItems.find((i) => i.id === linkedId)
+  const budget =
+    cost && cost.plates > 0 && linked
+      ? {
+          item: linked,
+          perGuest: linked.pricing_model === 'per_guest',
+          diff: cost.average * cost.expected - linked.total,
+        }
+      : null
   const seatedTables = tables.filter((t) => people.some((p) => p.tableId === t.id))
   const unseated = people.filter((p) => !p.tableId || !tables.some((t) => t.id === p.tableId))
 
@@ -113,6 +165,24 @@ export default function Banquet() {
       setError(lockErrorMessage(error.message))
       reload()
     }
+  }
+
+  async function updateWedding(patch: { guests_choose_menu?: boolean; menu_budget_item_id?: string | null }) {
+    setError(null)
+    setPending((p) => ({ ...p, ...patch }))
+    const { error } = await supabase.from('weddings').update(patch).eq('id', wedding.id)
+    if (error) {
+      setError(error.message)
+      setPending({})
+    } else reloadWedding()
+  }
+  // Cuando la boda ya trae lo guardado, deja de hacer falta lo pendiente
+  if (
+    Object.keys(pending).length > 0 &&
+    (pending.guests_choose_menu === undefined || pending.guests_choose_menu === wedding.guests_choose_menu) &&
+    (!('menu_budget_item_id' in pending) || pending.menu_budget_item_id === wedding.menu_budget_item_id)
+  ) {
+    setPending({})
   }
 
   async function deleteOption() {
@@ -197,7 +267,11 @@ export default function Banquet() {
               </div>
               <div>
                 <h3>Platillos</h3>
-                <p className="card-caption">Lo que eligieron los invitados confirmados</p>
+                <p className="card-caption">
+                  {choose
+                    ? 'Lo que eligieron los invitados confirmados'
+                    : 'El platillo asignado a cada invitado confirmado'}
+                </p>
               </div>
             </header>
             <ul className="menu-counts">
@@ -208,7 +282,13 @@ export default function Banquet() {
                     <div className="menu-count-head">
                       <div>
                         <strong>{m.name}</strong>
-                        {m.description && <span className="menu-desc">{m.description}</span>}
+                        {(m.description || m.price != null) && (
+                          <span className="menu-desc">
+                            {[m.description, m.price != null && `${money(m.price)} por plato`]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
                       </div>
                       <span className="menu-count">{n}</span>
                       {access.canManage && (
@@ -245,15 +325,99 @@ export default function Banquet() {
                 <li className="menu-missing">
                   <div className="menu-count-head">
                     <div>
-                      <strong>Sin elegir</strong>
-                      <span className="menu-desc">Confirmaron pero no eligieron platillo</span>
+                      <strong>{missingLabel}</strong>
+                      <span className="menu-desc">
+                        {choose ? 'Confirmaron pero no eligieron platillo' : 'Confirmaron y aún no tienen platillo'}
+                      </span>
                     </div>
                     <span className="menu-count">{missing.length}</span>
                   </div>
                 </li>
               )}
             </ul>
+            {access.canManage && (
+              <div className="check-row menu-choice-toggle no-print">
+                <input
+                  id="guests-choose-menu"
+                  type="checkbox"
+                  checked={choose}
+                  onChange={(e) => updateWedding({ guests_choose_menu: e.target.checked })}
+                  aria-describedby="guests-choose-menu-hint"
+                />
+                <div>
+                  <label htmlFor="guests-choose-menu">Los invitados eligen su platillo al confirmar</label>
+                  <p id="guests-choose-menu-hint" className="field-hint">
+                    {choose
+                      ? 'Si lo apagas, la invitación solo pide alergias y tú asignas el platillo de cada quien.'
+                      : 'Apagado: la invitación solo pide alergias. Asigna el platillo de cada quien en la lista de abajo.'}
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
+
+          {cost && (
+            <section className="card">
+              <header className="card-head">
+                <div className="icon-bubble icon-gold">
+                  <Wallet size={20} />
+                </div>
+                <div>
+                  <h3>Costo del banquete</h3>
+                  <p className="card-caption">
+                    {cost.plates > 0
+                      ? `Con ${cost.plates} de ${people.length} platos ${choose ? 'elegidos' : 'asignados'}`
+                      : `Aún no hay platillos con precio ${choose ? 'elegidos' : 'asignados'}`}
+                    {cost.unpriced > 0 && ` · ${cost.unpriced} sin precio no cuentan`}
+                  </p>
+                </div>
+                <strong className="card-figure">{money(cost.total)}</strong>
+              </header>
+              {cost.plates > 0 && (
+                <div className="mini-stats">
+                  <div className="mini-stat">
+                    <span>Promedio por plato</span>
+                    <strong>{money(cost.average)}</strong>
+                  </div>
+                  {budget && (
+                    <>
+                      <div className="mini-stat">
+                        <span>Presupuestado{budget.perGuest ? ' por invitado' : ''}</span>
+                        <strong>{money(budget.perGuest ? (budget.item.amount ?? 0) : budget.item.total)}</strong>
+                      </div>
+                      <div className="mini-stat">
+                        <span>Proyección con {cost.expected} invitados</span>
+                        <strong>{money(cost.average * cost.expected)}</strong>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              {budget && (
+                <p className={`form-note ${budget.diff > 0 ? 'warning-note' : 'success-note'}`}>
+                  {budget.diff > 0
+                    ? `Si se mantiene este promedio, el banquete se pasaría por ${money(budget.diff)} de lo presupuestado.`
+                    : `Si se mantiene este promedio, quedan ${money(-budget.diff)} de margen en el banquete.`}
+                </p>
+              )}
+              {access.canManage && budgetItems.length > 0 && (
+                <label className="menu-budget-select no-print">
+                  Comparar con el gasto
+                  <select
+                    value={linkedId ?? ''}
+                    onChange={(e) => updateWedding({ menu_budget_item_id: e.target.value || null })}
+                  >
+                    <option value="">Ninguno</option>
+                    {budgetItems.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.concept}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </section>
+          )}
 
           {withDiet.length > 0 && (
             <section className="card">
@@ -300,7 +464,7 @@ export default function Banquet() {
                       {menu.map((m) => (
                         <th key={m.id}>{m.name}</th>
                       ))}
-                      {missing.length > 0 && <th>Sin elegir</th>}
+                      {missing.length > 0 && <th>{missingLabel}</th>}
                       <th>Total</th>
                     </tr>
                   </thead>
@@ -337,7 +501,7 @@ export default function Banquet() {
                   {(
                     [
                       ['all', 'Todos', people.length],
-                      ['missing', 'Sin elegir', missing.length],
+                      ['missing', missingLabel, missing.length],
                       ['diet', 'Con alergias', withDiet.length],
                     ] as const
                   ).map(([value, label, n]) => (
@@ -374,7 +538,7 @@ export default function Banquet() {
                         {readOnly ? (
                           <>
                             <span className="banquet-choice">
-                              {menu.find((m) => m.id === p.menu_option_id)?.name ?? <em>Sin elegir</em>}
+                              {menu.find((m) => m.id === p.menu_option_id)?.name ?? <em>{missingLabel}</em>}
                               {p.dietary_notes && <small>{p.dietary_notes}</small>}
                             </span>
                             {wedding.planner_id && (
@@ -396,7 +560,7 @@ export default function Banquet() {
                               onChange={(e) => updatePerson(p, { menu_option_id: e.target.value || null })}
                               aria-label={`Platillo de ${p.name}`}
                             >
-                              <option value="">Sin elegir</option>
+                              <option value="">{missingLabel}</option>
                               {menu.map((m) => (
                                 <option key={m.id} value={m.id}>
                                   {m.name}
@@ -462,7 +626,7 @@ export default function Banquet() {
       >
         <p className="confirm-warning">
           {deleting && countBy(people, deleting.id) > 0
-            ? `${countBy(people, deleting.id)} invitados lo eligieron y quedarán "sin elegir".`
+            ? `${countBy(people, deleting.id)} invitados lo tienen y quedarán "${missingLabel.toLowerCase()}".`
             : 'Nadie lo ha elegido todavía.'}
         </p>
       </ConfirmDialog>
@@ -496,6 +660,7 @@ function OptionForm(props: {
   const { weddingId, option, nextPosition, onCancel, onSaved } = props
   const [name, setName] = useState(option?.name ?? '')
   const [description, setDescription] = useState(option?.description ?? '')
+  const [price, setPrice] = useState(option?.price?.toString() ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -503,7 +668,7 @@ function OptionForm(props: {
     e.preventDefault()
     setError(null)
     setBusy(true)
-    const row = { name: name.trim(), description: description.trim() || null }
+    const row = { name: name.trim(), description: description.trim() || null, price: price ? Number(price) : null }
     const { error } = option
       ? await supabase.from('menu_options').update(row).eq('id', option.id)
       : await supabase.from('menu_options').insert({ ...row, wedding_id: weddingId, position: nextPosition })
@@ -533,6 +698,22 @@ function OptionForm(props: {
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Opcional: guarnición, si es infantil, vegetariano..."
           />
+        </label>
+        <label>
+          Precio por plato
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder="Opcional"
+          />
+          <span className="field-hint">
+            Si los platillos cuestan distinto, con esto ves cuánto suma lo que eligieron. Los invitados no ven el
+            precio.
+          </span>
         </label>
       </div>
       <footer className="modal-foot">
@@ -597,7 +778,7 @@ function MenuChoiceForm(props: {
         <label>
           Platillo
           <select value={optionId} onChange={(e) => setOptionId(e.target.value)}>
-            <option value="">Sin elegir</option>
+            <option value="">Sin platillo</option>
             {menu.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}

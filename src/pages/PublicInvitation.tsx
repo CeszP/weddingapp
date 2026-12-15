@@ -29,6 +29,8 @@ type Invitation = {
   menu: { id: string; name: string; description: string | null }[]
   // Falso cuando el banquete ya cerró: se confirma asistencia pero ya no se elige platillo
   menu_open: boolean
+  // Falso si quien organiza asigna los platillos: la invitación solo pide alergias
+  menu_choice?: boolean
 }
 
 type Row = { id: string | null; name: string; attending: boolean; menuOptionId: string; dietaryNotes: string }
@@ -36,7 +38,7 @@ type Row = { id: string | null; name: string; attending: boolean; menuOptionId: 
 // Una fila por pase: primero las personas que ya tienen nombre, luego lugares para acompañantes
 function rowsFor(inv: Invitation): Row[] {
   // Con un solo platillo no hay nada que elegir: se asigna solo
-  const onlyDish = inv.menu_open && inv.menu.length === 1 ? inv.menu[0].id : ''
+  const onlyDish = inv.menu_open && inv.menu_choice !== false && inv.menu.length === 1 ? inv.menu[0].id : ''
   const named = inv.guests.map((g) => ({
     id: g.id,
     name: g.name,
@@ -107,6 +109,8 @@ export default function PublicInvitation() {
   const going = rows.filter((r) => r.attending).length
   const passes = inv.group.passes
   const choosing = inv.menu_open && inv.menu.length > 0
+  // Platillo a elegir solo si el organizador lo deja; las alergias se piden siempre
+  const choice = inv.menu_choice !== false
   const dishName = (id: string | null) => inv.menu.find((m) => m.id === id)?.name
 
   function update(i: number, patch: Partial<Row>) {
@@ -162,7 +166,7 @@ export default function PublicInvitation() {
                     {inv.guests
                       .filter((g) => g.attending)
                       .map((g) =>
-                        dishName(g.menu_option_id) && inv.menu.length > 1
+                        choice && dishName(g.menu_option_id) && inv.menu.length > 1
                           ? `${g.name} (${dishName(g.menu_option_id)})`
                           : g.name,
                       )
@@ -207,7 +211,9 @@ export default function PublicInvitation() {
                         </span>
                         {r.name}
                       </label>
-                      {choosing && r.attending && <MenuFields row={r} index={i} menu={inv.menu} onChange={update} />}
+                      {choosing && r.attending && (
+                        <MenuFields row={r} index={i} menu={choice ? inv.menu : []} onChange={update} />
+                      )}
                     </li>
                   ) : (
                     <li key={`free-${i}`}>
@@ -235,7 +241,9 @@ export default function PublicInvitation() {
                           required={r.attending}
                         />
                       </div>
-                      {choosing && r.attending && <MenuFields row={r} index={i} menu={inv.menu} onChange={update} />}
+                      {choosing && r.attending && (
+                        <MenuFields row={r} index={i} menu={choice ? inv.menu : []} onChange={update} />
+                      )}
                     </li>
                   ),
                 )}

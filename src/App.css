@@ -1007,6 +1007,15 @@ button.wedding-card:hover {
   }
 }
 
+/* Servicio pedido que aún no se aprueba: borde punteado y más tenue, para que no se lea como gasto */
+.expense-item-pending {
+  border-style: dashed;
+}
+.expense-item-pending .expense-card-title,
+.expense-item-pending .expense-card-amounts {
+  color: var(--text);
+}
+
 /* Gasto abierto desde Vencimientos o el tablero: destello breve para ubicarlo */
 .expense-item.highlight {
   animation: expense-highlight 1.6s ease-out;
@@ -1531,12 +1540,22 @@ a.upcoming-concept:hover {
   align-self: center;
 }
 
+/* En lugar del botón, cuando el gasto lo administra el otro lado */
+.upcoming-managed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 @media (max-width: 640px) {
   .upcoming-item {
     grid-template-columns: auto 1fr auto;
   }
 
-  .upcoming-item button.secondary {
+  .upcoming-item button.secondary,
+  .upcoming-managed {
     grid-column: 1 / -1;
     justify-self: stretch;
     justify-content: center;
@@ -3261,6 +3280,10 @@ button.link.danger-link {
   display: block;
   font-size: 13px;
   color: var(--text);
+}
+
+.check-row small.warning-text {
+  color: var(--warning);
 }
 
 /* Aviso de quién administra un gasto o qué ve el planner */
@@ -4994,5 +5017,137 @@ button.package-item:hover {
 }
 
 .subscribe-block p {
+  margin: 0;
+}
+
+/* Concepto con sugerencias del catálogo del planner */
+.combo {
+  position: relative;
+}
+.combo > input {
+  width: 100%;
+}
+.combo-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  max-height: 280px;
+  overflow-y: auto;
+}
+.combo-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-h);
+}
+.combo-list li.active {
+  background: var(--accent-bg);
+}
+.combo-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.combo-main strong {
+  font-weight: 600;
+}
+.combo-main small,
+.combo-price small {
+  color: var(--text);
+  font-size: 0.8rem;
+}
+.combo-main small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.combo-price {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.success-note {
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* Banquete: interruptor de quién elige el platillo y gasto con el que se compara */
+.menu-choice-toggle {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.menu-choice-toggle .field-hint {
+  margin: 2px 0 0;
+}
+.menu-budget-select {
+  margin-top: 12px;
+  max-width: 360px;
+}
+
+/* Filas agrupadas (dt + dd) dentro del resumen de confirmación */
+.confirm-summary-row {
+  display: contents;
+}
+
+/* Abono a cuenta: cómo se reparte */
+.account-plan {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+.account-plan-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+.account-plan ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.account-plan li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.account-plan li > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.account-plan small {
+  color: var(--text);
+  font-size: 0.8rem;
+}
+.account-plan-amount {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+.account-plan .field-hint {
   margin: 0;
 }

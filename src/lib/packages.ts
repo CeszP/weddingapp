@@ -28,19 +28,28 @@ export function itemAmounts(item: Pick<PackageItem, 'pricing_model' | 'amount' |
   return { price: item.amount * k, cost: item.internal_cost == null ? null : item.internal_cost * k }
 }
 
-/** Total del paquete; el costo solo cuenta si todos sus servicios lo tienen (si no, el margen engañaría) */
+/**
+ * Total del paquete; el costo solo cuenta si todos sus servicios lo tienen (si no, el margen engañaría).
+ * Lo que paga la pareja directo no es cobro del planner: va aparte (couplePays).
+ */
 export function packageTotals(items: PackageItem[], guests: number) {
   let price = 0
   let cost = 0
+  let couplePays = 0
   let missingCost = false
+  const charged = items.filter((i) => !i.couple_pays)
   for (const i of items) {
     const a = itemAmounts(i, guests)
+    if (i.couple_pays) {
+      couplePays += a.price
+      continue
+    }
     price += a.price
     if (a.cost == null) missingCost = true
     else cost += a.cost
   }
   const perGuest = items.some((i) => i.pricing_model === 'per_guest')
-  return { price, cost: items.length > 0 && !missingCost ? cost : null, perGuest }
+  return { price, cost: charged.length > 0 && !missingCost ? cost : null, perGuest, couplePays }
 }
 
 export async function applyPackage(weddingId: string, packageId: string): Promise<string | null> {

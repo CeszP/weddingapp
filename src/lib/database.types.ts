@@ -527,6 +527,7 @@ export type Database = {
           id: string
           name: string
           position: number
+          price: number | null
           wedding_id: string
         }
         ComputedFields: never
@@ -536,6 +537,7 @@ export type Database = {
           id?: string
           name: string
           position?: number
+          price?: number | null
           wedding_id: string
         }
         Update: {
@@ -544,6 +546,7 @@ export type Database = {
           id?: string
           name?: string
           position?: number
+          price?: number | null
           wedding_id?: string
         }
         Relationships: [
@@ -558,6 +561,7 @@ export type Database = {
       }
       payments: {
         Row: {
+          account_payment_id: string | null
           amount: number
           due_date: string | null
           id: string
@@ -573,6 +577,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          account_payment_id?: string | null
           amount: number
           due_date?: string | null
           id?: string
@@ -587,6 +592,7 @@ export type Database = {
           wedding_id: string
         }
         Update: {
+          account_payment_id?: string | null
           amount?: number
           due_date?: string | null
           id?: string
@@ -673,6 +679,7 @@ export type Database = {
           amount: number
           category: string | null
           concept: string
+          couple_pays: boolean
           id: string
           internal_cost: number | null
           notes: string | null
@@ -686,6 +693,7 @@ export type Database = {
           amount: number
           category?: string | null
           concept: string
+          couple_pays?: boolean
           id?: string
           internal_cost?: number | null
           notes?: string | null
@@ -698,6 +706,7 @@ export type Database = {
           amount?: number
           category?: string | null
           concept?: string
+          couple_pays?: boolean
           id?: string
           internal_cost?: number | null
           notes?: string | null
@@ -1016,7 +1025,9 @@ export type Database = {
           currency: string
           event_date: string | null
           guest_estimate: number | null
+          guests_choose_menu: boolean
           id: string
+          menu_budget_item_id: string | null
           name: string
           planner_id: string | null
         }
@@ -1027,7 +1038,9 @@ export type Database = {
           currency?: string
           event_date?: string | null
           guest_estimate?: number | null
+          guests_choose_menu?: boolean
           id?: string
+          menu_budget_item_id?: string | null
           name: string
           planner_id?: string | null
         }
@@ -1037,11 +1050,28 @@ export type Database = {
           currency?: string
           event_date?: string | null
           guest_estimate?: number | null
+          guests_choose_menu?: boolean
           id?: string
+          menu_budget_item_id?: string | null
           name?: string
           planner_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "weddings_menu_budget_item_fk"
+            columns: ["id", "menu_budget_item_id"]
+            isOneToOne: false
+            referencedRelation: "budget_items"
+            referencedColumns: ["wedding_id", "id"]
+          },
+          {
+            foreignKeyName: "weddings_menu_budget_item_fk"
+            columns: ["id", "menu_budget_item_id"]
+            isOneToOne: false
+            referencedRelation: "item_totals"
+            referencedColumns: ["wedding_id", "id"]
+          },
+        ]
       }
     }
     Views: {
@@ -1075,6 +1105,16 @@ export type Database = {
     Functions: {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
+      apply_account_payment: {
+        Args: {
+          p_amount: number
+          p_items: string[]
+          p_method?: string
+          p_paid_on: string
+          p_wedding: string
+        }
+        Returns: string
+      }
       apply_package: {
         Args: { p_package: string; p_wedding: string }
         Returns: number
@@ -1124,6 +1164,10 @@ export type Database = {
       is_planner: { Args: { w: string }; Returns: boolean }
       is_premium: { Args: { w: string }; Returns: boolean }
       item_access: { Args: { item: string }; Returns: string }
+      plan_account_payment: {
+        Args: { p_amount?: number; p_items: string[]; p_wedding: string }
+        Returns: Json
+      }
       planner_quota: { Args: Record<PropertyKey, never>; Returns: Json }
       resolve_change_request: {
         Args: { p_approve: boolean; p_id: string; p_response?: string }

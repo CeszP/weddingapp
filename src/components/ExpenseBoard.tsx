@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
@@ -17,6 +17,7 @@ import {
   Receipt,
   Trash2,
   TriangleAlert,
+  Wallet,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatDate, liquidationDate, todayISO } from '../lib/dates'
@@ -27,6 +28,13 @@ import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import ApplyPackageDialog from './ApplyPackage'
 import { RequestCard, RequestDialog } from './Requests'
+import { changesOf } from '../lib/requests'
+import CatalogConcept, { buildCatalog } from './CatalogConcept'
+import AccountPaymentDialog from './AccountPayment'
+import type { Account } from './AccountPayment'
+import type { CatalogEntry } from './CatalogConcept'
+import { fetchPackages } from '../lib/packages'
+import type { ChangeRequest } from '../lib/requests'
 import { ItemDocuments, ReceiptField } from './Documents'
 import type { Database } from '../lib/database.types'
 import type { WeddingContext } from '../pages/WeddingLayout'
@@ -238,6 +246,8 @@ type ItemInput = {
   share_amounts: boolean
   /** Gasto del planner: lo que a él le cuesta (solo él lo ve) */
   internal_cost: string
+  /** El planner lo anota pero lo paga la pareja directo: pasa a ser gasto de ella, compartido con él */
+  couple_pays: boolean
 }
 
 const emptyItemInput: ItemInput = {
@@ -253,6 +263,7 @@ const emptyItemInput: ItemInput = {
   service_date: '',
   share_amounts: false,
   internal_cost: '',
+  couple_pays: false,
 }
 
 function itemToInput(item: BudgetItem, internalCost: number | null | undefined): ItemInput {
@@ -269,6 +280,7 @@ function itemToInput(item: BudgetItem, internalCost: number | null | undefined):
     service_date: item.service_date ?? '',
     share_amounts: item.share_amounts,
     internal_cost: internalCost?.toString() ?? '',
+    couple_pays: false,
   }
 }
 
@@ -278,14 +290,22 @@ function ItemFields({
   wedding,
   scope,
   access,
+  catalog,
+  editing = false,
 }: {
   value: ItemInput
   onChange: (v: ItemInput) => void
   wedding: Wedding
   scope: Scope
   access: Access
+  /** Servicios de los paquetes del planner para sugerir al escribir el concepto */
+  catalog?: CatalogEntry[]
+  /** Editando un gasto que ya existe (pasarlo a la pareja ya no se puede deshacer) */
+  editing?: boolean
 }) {
   const set = (patch: Partial<ItemInput>) => onChange({ ...value, ...patch })
+  // De qué paquete(s) salieron los datos sugeridos; se olvida en cuanto cambia el concepto
+  const [pickedFrom, setPickedFrom] = useState<string | null>(null)
   const guests = wedding.guest_estimate ?? 0
   const base = baseDate(scope, wedding)
   const settleDate = liquidationDate(Number(value.settle_days_before_event) || null, base)
@@ -299,12 +319,49 @@ function ItemFields({
       <div className="form-grid">
         <label className="span-2">
           Concepto
-          <input
-            value={value.concept}
-            onChange={(e) => set({ concept: e.target.value })}
-            placeholder={(planner ? plannerText : scopeText[scope]).conceptPlaceholder}
-            required
-          />
+          {catalog ? (
+            <CatalogConcept
+              value={value.concept}
+              onChange={(concept) => {
+                set({ concept })
+                setPickedFrom(null)
+              }}
+              onPick={(e) => {
+                set({
+                  concept: e.concept,
+                  category: e.category ?? value.category,
+                  pricing_model: e.pricing_model,
+                  amount: String(e.amount),
+                  internal_cost: e.internal_cost == null ? '' : String(e.internal_cost),
+                  couple_pays: e.couple_pays,
+                  settle_days_before_event:
+                    e.settle_days_before_event == null
+                      ? value.settle_days_before_event
+                      : String(e.settle_days_before_event),
+                })
+                setPickedFrom(e.packages.join(', '))
+              }}
+              catalog={catalog}
+              placeholder={
+                catalog.length > 0
+                  ? 'Escribe o elige de tus paquetes'
+                  : (planner ? plannerText : scopeText[scope]).conceptPlaceholder
+              }
+              money={(n) => formatMoney(n, wedding.currency)}
+            />
+          ) : (
+            <input
+              value={value.concept}
+              onChange={(e) => set({ concept: e.target.value })}
+              placeholder={(planner ? plannerText : scopeText[scope]).conceptPlaceholder}
+              required
+            />
+          )}
+          {pickedFrom && (
+            <span className="field-hint">
+              <Package size={12} aria-hidden /> Con los datos de {pickedFrom}. Ajusta lo que cambie para esta boda.
+            </span>
+          )}
         </label>
         <label>
           Categoría
@@ -378,7 +435,7 @@ function ItemFields({
             placeholder={value.pricing_model === 'open' ? 'Opcional' : undefined}
           />
         </label>
-        {planner && (
+        {planner && !value.couple_pays && (
           <label className="span-2">
             Tu costo interno{value.pricing_model === 'per_guest' ? ' por invitado' : ''}
             <input
@@ -453,6 +510,26 @@ function ItemFields({
           )}
         </div>
       </fieldset>
+
+      {planner && !trip && (
+        <div className="check-row">
+          <input
+            id="couple-pays"
+            type="checkbox"
+            checked={value.couple_pays}
+            onChange={(e) => set({ couple_pays: e.target.checked })}
+            aria-describedby="couple-pays-hint"
+          />
+          <div>
+            <label htmlFor="couple-pays">Lo paga la pareja directo al proveedor</label>
+            <small id="couple-pays-hint" className={editing && value.couple_pays ? 'warning-text' : undefined}>
+              {editing && value.couple_pays
+                ? 'Al guardar pasa a ser gasto de la pareja y ya no podrás editarlo. Seguirás viendo sus montos y pagos.'
+                : 'Para coordinarlo (misa, souvenirs...). La pareja lo edita y registra sus pagos; tú ves montos y pagos.'}
+            </small>
+          </div>
+        </div>
+      )}
 
       {canShare && (
         <div className="check-row">
@@ -602,6 +679,59 @@ type ExpensesData =
       coupleItems: CoupleItem[]
     }
 
+// Un servicio que la pareja pidió y el planner no ha aprobado: se ve en la lista, pero no suma a ningún total
+function PendingServiceItem(props: {
+  request: ChangeRequest
+  open: boolean
+  onToggle: () => void
+  wedding: Wedding
+  access: Access
+  onChanged: () => void
+}) {
+  const { request: r, open, onToggle, wedding, access, onChanged } = props
+  const c = changesOf(r)
+  const amount = c.amount == null || c.amount === '' ? null : Number(c.amount)
+  const perGuest = c.pricing_model === 'per_guest'
+  const total = amount == null ? null : perGuest ? amount * (wedding.guest_estimate ?? 0) : amount
+  const meta = [
+    perGuest ? `Por invitado × ${wedding.guest_estimate ?? 0}` : null,
+    typeof c.category === 'string' ? c.category : null,
+    typeof c.vendor === 'string' ? c.vendor : null,
+  ].filter(Boolean)
+
+  return (
+    <li className="expense-item expense-item-pending">
+      <button type="button" className={`expense-card ${open ? 'open' : ''}`} aria-expanded={open} onClick={onToggle}>
+        <div className="expense-card-top">
+          <div className="expense-card-heading">
+            <span className="expense-card-title">{String(c.concept ?? 'Servicio nuevo')}</span>
+            <span className="expense-card-meta">{meta.join(' · ') || 'Servicio pedido por la pareja'}</span>
+          </div>
+          <span className="badge badge-pending">
+            <Clock size={12} aria-hidden /> Por aprobar
+          </span>
+          <ChevronDown size={18} className="expense-chevron" aria-hidden />
+        </div>
+        <div className="expense-card-amounts">
+          <span>{total == null ? 'Sin precio propuesto' : `~${formatMoney(total, wedding.currency)} propuesto`}</span>
+          <span>No suma al total hasta que se apruebe</span>
+        </div>
+      </button>
+      {open && (
+        <div className="expense-detail">
+          <RequestCard
+            request={r}
+            access={access}
+            currency={wedding.currency}
+            showTitle={false}
+            onChanged={onChanged}
+          />
+        </div>
+      )}
+    </li>
+  )
+}
+
 function groupBy<T>(rows: T[], key: (r: T) => string) {
   const out: Record<string, T[]> = {}
   for (const r of rows) (out[key(r)] ??= []).push(r)
@@ -653,10 +783,14 @@ export default function ExpenseBoard({
     (r) => r.item_id as string,
   )
   const approvedCount = requests.filter((r) => r.status === 'approved').length
-  const [requesting, setRequesting] = useState<BudgetItem | null>(null)
+  // null = cerrado; 'new' = pedir un servicio nuevo; un gasto = pedir un cambio a ese servicio
+  const [requesting, setRequesting] = useState<BudgetItem | 'new' | null>(null)
   const planner = access.role === 'planner'
   const text = planner ? plannerText : scopeText[scope]
   const trip = scope === 'honeymoon'
+  // Servicios que la pareja pidió y el planner aún no aprueba: se ven en la lista sin sumar
+  const pendingNew = trip ? [] : requests.filter((r) => r.status === 'pending' && r.kind === 'item_new')
+  const canAskService = !planner && !trip && !!wedding.planner_id
   // El planner carga servicios desde su catálogo
   const canApplyPackage = planner && !trip && access.canManage
   const [applyingPackage, setApplyingPackage] = useState(false)
@@ -685,6 +819,19 @@ export default function ExpenseBoard({
 
   // ?nuevo=1 (desde el tablero vacío): abrir directo el formulario de nuevo gasto
   const [showCreate, setShowCreate] = useState(() => searchParams.get('nuevo') === '1')
+  // Catálogo del planner para sugerir servicios; se carga la primera vez que abre el formulario
+  const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null)
+  const wantsCatalog = planner && !trip && showCreate && catalog === null
+  useEffect(() => {
+    if (!wantsCatalog) return
+    let cancelled = false
+    fetchPackages().then((res) => {
+      if (!cancelled) setCatalog(buildCatalog(res.packages))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [wantsCatalog])
   const [newItem, setNewItem] = useState<ItemInput>(emptyItemInput)
   const [anticipoAmount, setAnticipoAmount] = useState('')
   const [anticipoPaidOn, setAnticipoPaidOn] = useState('')
@@ -697,6 +844,37 @@ export default function ExpenseBoard({
   // El resumen cuenta lo propio: al planner no se le suman los gastos que le comparte la pareja
   const ownItems = planner ? items.filter((i) => canEdit(i, access)) : items
   const grandTotal = ownItems.reduce((sum, i) => sum + (totalsByItem[i.id]?.total ?? 0), 0)
+
+  // Cuentas para abonar sin concepto: todo lo propio, o lo de un mismo proveedor (si tiene 2 gastos o más).
+  // Solo lo que le falta pagar a la pareja; los acumulativos no tienen un total fijo.
+  const [abonando, setAbonando] = useState(false)
+  const accounts = useMemo<Account[]>(() => {
+    if (trip) return []
+    const open = items
+      .filter((i) => canEdit(i, access) && i.pricing_model !== 'open')
+      .map((i) => {
+        const t = totalsByItem[i.id]
+        return { item: i, remaining: Math.max((t?.couple_share ?? 0) - (t?.paid_by_couple ?? 0), 0) }
+      })
+      .filter((x) => x.remaining > 0)
+    const make = (key: string, label: string, list: typeof open): Account => ({
+      key,
+      label,
+      itemIds: list.map((x) => x.item.id),
+      remaining: list.reduce((s, x) => s + x.remaining, 0),
+    })
+    const byVendor = groupBy(
+      open.filter((x) => x.item.vendor?.trim()),
+      (x) => x.item.vendor!.trim().toLowerCase(),
+    )
+    const vendors = Object.entries(byVendor)
+      .filter(([, list]) => list.length >= 2)
+      .map(([k, list]) => make(`v:${k}`, list[0].item.vendor!.trim(), list))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+    return open.length >= 2
+      ? [make('all', planner ? 'Todos tus servicios' : 'Todos sus gastos', open), ...vendors]
+      : vendors
+  }, [trip, items, totalsByItem, access, planner])
 
   const applyData = useCallback(
     (data: ExpensesData) => {
@@ -764,12 +942,14 @@ export default function ExpenseBoard({
       booking_ref: value.booking_ref.trim() || null,
       service_date: value.service_date || null,
       share_amounts: value.share_amounts,
+      // Lo paga la pareja: el gasto es de ella y queda compartido con el planner (la base lo valida)
+      ...(planner && value.couple_pays && { owner: 'couple', share_amounts: true }),
     }
   }
 
   // El costo interno vive aparte para que la pareja nunca lo pueda leer
   async function saveInternalCost(itemId: string, value: ItemInput) {
-    if (!planner) return null
+    if (!planner || value.couple_pays) return null
     const { error } = await supabase.from('planner_item_costs').upsert({
       item_id: itemId,
       wedding_id: wedding.id,
@@ -799,7 +979,8 @@ export default function ExpenseBoard({
     const costError = await saveInternalCost(data.id, newItem)
     if (costError) setError(costError)
 
-    if (anticipoAmount) {
+    // Si lo paga la pareja, sus pagos los registra ella
+    if (anticipoAmount && !(planner && newItem.couple_pays)) {
       const { error: paymentError } = await supabase.from('payments').insert({
         wedding_id: wedding.id,
         item_id: data.id,
@@ -934,14 +1115,23 @@ export default function ExpenseBoard({
     setDeleting({ item, payment: p })
   }
 
+  // Las partes de un abono a cuenta se borran juntas: borrar solo una dejaría el abono a medias
+  const abonoId = deleting?.payment.account_payment_id ?? null
+  const abonoParts = abonoId
+    ? items.flatMap((i) => (paymentsByItem[i.id] ?? []).filter((p) => p.account_payment_id === abonoId))
+    : []
+
   async function handleDeletePayment() {
     if (!deleting) return
     setSavingPayment(true)
     // Sus comprobantes se borran también (archivos incluidos)
-    const docError = await deleteDocuments(receiptsOf(deleting.payment.id))
+    const parts = abonoId ? abonoParts : [deleting.payment]
+    const docError = await deleteDocuments(parts.flatMap((p) => receiptsOf(p.id)))
     const { error } = docError
       ? { error: { message: docError } }
-      : await supabase.from('payments').delete().eq('id', deleting.payment.id)
+      : abonoId
+        ? await supabase.from('payments').delete().eq('account_payment_id', abonoId)
+        : await supabase.from('payments').delete().eq('id', deleting.payment.id)
     setSavingPayment(false)
     if (error) setError(error.message)
     else {
@@ -962,6 +1152,16 @@ export default function ExpenseBoard({
             {canApplyPackage && (
               <button type="button" className="secondary btn-icon" onClick={() => setApplyingPackage(true)}>
                 <Package size={18} /> Aplicar paquete
+              </button>
+            )}
+            {canAskService && (
+              <button type="button" className="secondary btn-icon" onClick={() => setRequesting('new')}>
+                <MessageSquarePlus size={18} /> Pedir un servicio
+              </button>
+            )}
+            {accounts.length > 0 && (
+              <button type="button" className="secondary btn-icon" onClick={() => setAbonando(true)}>
+                <Wallet size={18} /> Abonar a cuenta
               </button>
             )}
             <button type="button" className="btn-icon" onClick={openCreate}>
@@ -1041,7 +1241,7 @@ export default function ExpenseBoard({
                   )}
                   {planner && item.owner === 'couple' && (
                     <span className="badge badge-neutral">
-                      <Eye size={12} aria-hidden /> De la pareja
+                      <Eye size={12} aria-hidden /> Lo paga la pareja
                     </span>
                   )}
                   {/* Viaje: lo que importa es si ya está reservado; quién paga se ve en el detalle */}
@@ -1147,7 +1347,7 @@ export default function ExpenseBoard({
                       <Lock size={14} aria-hidden />
                       <span>
                         {planner
-                          ? 'Gasto de la pareja: te compartieron sus montos y pagos. Solo ellos lo editan.'
+                          ? 'Lo paga la pareja: ves sus montos y pagos, y solo ellos lo editan.'
                           : `Lo administra ${access.plannerName ?? 'su wedding planner'}.`}
                       </span>
                       {/* La pareja pide el cambio y el planner lo aprueba (una solicitud abierta a la vez) */}
@@ -1205,7 +1405,9 @@ export default function ExpenseBoard({
                           {p.payer_type === 'third_party' ? p.paid_by || 'Tercero' : 'Pareja'}
                         </span>
                         <PaymentStatus payment={p} />
-                        <span className="payment-method">{p.method}</span>
+                        <span className="payment-method">
+                          {p.account_payment_id ? ['Abono a cuenta', p.method].filter(Boolean).join(' · ') : p.method}
+                        </span>
                         <span className="payment-actions">
                           {receiptsOf(p.id).length > 0 && (
                             <button
@@ -1264,6 +1466,20 @@ export default function ExpenseBoard({
             </li>
           )
         })}
+        {pendingNew.map((r) => (
+          <PendingServiceItem
+            key={r.id}
+            request={r}
+            open={expanded === r.id}
+            onToggle={() => setExpanded(expanded === r.id ? null : r.id)}
+            wedding={wedding}
+            access={access}
+            onChanged={() => {
+              reloadRequests()
+              loadAll()
+            }}
+          />
+        ))}
       </ul>
 
       {coupleItems.length > 0 && (
@@ -1301,6 +1517,11 @@ export default function ExpenseBoard({
                 <Package size={18} /> Aplicar un paquete
               </button>
             )}
+            {canAskService && (
+              <button type="button" className="secondary btn-icon" onClick={() => setRequesting('new')}>
+                <MessageSquarePlus size={18} /> Pedir un servicio
+              </button>
+            )}
             <button type="button" className="btn-icon" onClick={openCreate}>
               <Plus size={18} /> {text.emptyButton}
             </button>
@@ -1319,18 +1540,57 @@ export default function ExpenseBoard({
         />
       )}
 
+      <AccountPaymentDialog
+        open={abonando}
+        weddingId={wedding.id}
+        currency={wedding.currency}
+        accounts={accounts}
+        onClose={() => setAbonando(false)}
+        onSaved={loadAll}
+      />
+
       <ConfirmDialog
         open={deleting !== null}
-        title="¿Borrar este pago?"
-        subtitle={deleting?.item.concept}
-        confirmLabel="Borrar pago"
+        title={abonoId ? '¿Borrar este abono?' : '¿Borrar este pago?'}
+        subtitle={abonoId ? 'Abono a cuenta' : deleting?.item.concept}
+        confirmLabel={abonoId ? 'Borrar abono' : 'Borrar pago'}
         danger
         busy={savingPayment}
         error={error}
         onConfirm={handleDeletePayment}
         onClose={() => setDeleting(null)}
       >
-        {deleting && (
+        {deleting && abonoId && (
+          <>
+            <p>
+              Se repartió en {abonoParts.length} {abonoParts.length === 1 ? 'gasto' : 'gastos'}; se borran todas sus
+              partes.
+            </p>
+            <dl className="confirm-summary">
+              {abonoParts.map((p) => (
+                <div key={p.id} className="confirm-summary-row">
+                  <dt>{items.find((i) => i.id === p.item_id)?.concept}</dt>
+                  <dd>{formatMoney(p.amount, wedding.currency)}</dd>
+                </div>
+              ))}
+              <div className="confirm-summary-row">
+                <dt>Total del abono</dt>
+                <dd>
+                  <strong>
+                    {formatMoney(
+                      abonoParts.reduce((s, p) => s + p.amount, 0),
+                      wedding.currency,
+                    )}
+                  </strong>
+                </dd>
+              </div>
+            </dl>
+            <p className="confirm-warning">
+              Esta acción no se puede deshacer. Los pagos agendados que el abono había cubierto no se vuelven a crear.
+            </p>
+          </>
+        )}
+        {deleting && !abonoId && (
           <>
             <dl className="confirm-summary">
               <dt>Monto</dt>
@@ -1356,7 +1616,7 @@ export default function ExpenseBoard({
       <RequestDialog
         open={requesting !== null}
         onClose={() => setRequesting(null)}
-        item={requesting}
+        item={requesting === 'new' ? null : requesting}
         weddingId={wedding.id}
         plannerName={access.plannerName}
         onSent={reloadRequests}
@@ -1366,47 +1626,57 @@ export default function ExpenseBoard({
         <form onSubmit={handleCreateItem} className="modal-form">
           <div className="modal-body">
             {error && <p className="error">{error}</p>}
-            <ItemFields value={newItem} onChange={setNewItem} wedding={wedding} scope={scope} access={access} />
+            <ItemFields
+              value={newItem}
+              onChange={setNewItem}
+              wedding={wedding}
+              scope={scope}
+              access={access}
+              // Mismo campo mientras carga el catálogo, para no perder el foco al llegar
+              catalog={planner && !trip ? (catalog ?? []) : undefined}
+            />
 
-            <fieldset>
-              <legend>¿Ya diste un anticipo? (opcional)</legend>
-              <div className="form-grid">
-                <label>
-                  Monto pagado
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={anticipoAmount}
-                    onChange={(e) => setAnticipoAmount(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Fecha en que se pagó
-                  <input type="date" value={anticipoPaidOn} onChange={(e) => setAnticipoPaidOn(e.target.value)} />
-                </label>
-                <label>
-                  ¿Quién pagó?
-                  <select
-                    value={anticipoPayerType}
-                    onChange={(e) => setAnticipoPayerType(e.target.value as 'couple' | 'third_party')}
-                  >
-                    <option value="couple">La pareja</option>
-                    <option value="third_party">Un tercero</option>
-                  </select>
-                </label>
-                {anticipoPayerType === 'third_party' && (
+            {!(planner && newItem.couple_pays) && (
+              <fieldset>
+                <legend>¿Ya diste un anticipo? (opcional)</legend>
+                <div className="form-grid">
                   <label>
-                    ¿Quién?
+                    Monto pagado
                     <input
-                      value={anticipoPaidBy}
-                      onChange={(e) => setAnticipoPaidBy(e.target.value)}
-                      placeholder="Mamá, padrinos..."
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={anticipoAmount}
+                      onChange={(e) => setAnticipoAmount(e.target.value)}
                     />
                   </label>
-                )}
-              </div>
-            </fieldset>
+                  <label>
+                    Fecha en que se pagó
+                    <input type="date" value={anticipoPaidOn} onChange={(e) => setAnticipoPaidOn(e.target.value)} />
+                  </label>
+                  <label>
+                    ¿Quién pagó?
+                    <select
+                      value={anticipoPayerType}
+                      onChange={(e) => setAnticipoPayerType(e.target.value as 'couple' | 'third_party')}
+                    >
+                      <option value="couple">La pareja</option>
+                      <option value="third_party">Un tercero</option>
+                    </select>
+                  </label>
+                  {anticipoPayerType === 'third_party' && (
+                    <label>
+                      ¿Quién?
+                      <input
+                        value={anticipoPaidBy}
+                        onChange={(e) => setAnticipoPaidBy(e.target.value)}
+                        placeholder="Mamá, padrinos..."
+                      />
+                    </label>
+                  )}
+                </div>
+              </fieldset>
+            )}
           </div>
           <footer className="modal-foot">
             <button type="button" className="secondary" onClick={() => setShowCreate(false)}>
@@ -1468,7 +1738,14 @@ export default function ExpenseBoard({
         <form onSubmit={handleSaveEdit} className="modal-form">
           <div className="modal-body">
             {error && <p className="error">{error}</p>}
-            <ItemFields value={editValue} onChange={setEditValue} wedding={wedding} scope={scope} access={access} />
+            <ItemFields
+              value={editValue}
+              onChange={setEditValue}
+              wedding={wedding}
+              scope={scope}
+              access={access}
+              editing
+            />
           </div>
           <footer className="modal-foot">
             <button type="button" className="secondary" onClick={() => setEditingId(null)}>

@@ -99,6 +99,9 @@ export default function ApplyPackageDialog(props: {
                     <span className="package-option-price">
                       <strong>{formatMoney(t.price, wedding.currency)}</strong>
                       {t.perGuest && <small>con {guests} invitados</small>}
+                      {t.couplePays > 0 && (
+                        <small>+ {formatMoney(t.couplePays, wedding.currency)} que paga la pareja</small>
+                      )}
                     </span>
                   </label>
                 )

@@ -140,6 +140,7 @@ export default function Packages() {
                       <div className="package-figure">
                         <strong className="card-figure">{money(t.price)}</strong>
                         {t.perGuest && <small>con {guestCount} invitados</small>}
+                        {t.couplePays > 0 && <small>+ {money(t.couplePays)} que paga la pareja</small>}
                       </div>
                       <div className="package-actions">
                         <button
@@ -194,6 +195,7 @@ export default function Packages() {
                                   <strong>{item.concept}</strong>
                                   <small>
                                     {[
+                                      item.couple_pays && 'Lo paga la pareja',
                                       perGuest ? `${money(item.amount)} por invitado` : null,
                                       item.category,
                                       item.settle_days_before_event != null &&
@@ -493,6 +495,7 @@ function ItemForm(props: {
   const [cost, setCost] = useState(item?.internal_cost?.toString() ?? '')
   const [settle, setSettle] = useState(item?.settle_days_before_event?.toString() ?? '')
   const [notes, setNotes] = useState(item?.notes ?? '')
+  const [couplePays, setCouplePays] = useState(item?.couple_pays ?? false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const perGuest = model === 'per_guest'
@@ -506,9 +509,11 @@ function ItemForm(props: {
       category: category.trim() || null,
       pricing_model: model,
       amount: Number(amount) || 0,
-      internal_cost: cost === '' ? null : Number(cost),
+      // Si lo paga la pareja no es ingreso del planner: no lleva costo
+      internal_cost: cost === '' || couplePays ? null : Number(cost),
       settle_days_before_event: settle === '' ? null : Number(settle),
       notes: notes.trim() || null,
+      couple_pays: couplePays,
     }
     const { error } = item
       ? await supabase.from('planner_package_items').update(row).eq('id', item.id)
@@ -555,21 +560,23 @@ function ItemForm(props: {
               required
             />
           </label>
-          <label>
-            Tu costo{perGuest ? ' por invitado' : ''}
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={cost}
-              onChange={(e) => setCost(e.target.value)}
-              placeholder="Opcional · la pareja no lo ve"
-            />
-          </label>
+          {!couplePays && (
+            <label>
+              Tu costo{perGuest ? ' por invitado' : ''}
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={cost}
+                onChange={(e) => setCost(e.target.value)}
+                placeholder="Opcional · la pareja no lo ve"
+              />
+            </label>
+          )}
           {perGuest && amount && (
             <p className="form-note span-2">
               = {money(Number(amount) * guests)} con {guests} invitados
-              {cost && ` · tu costo ${money(Number(cost) * guests)}`}
+              {cost && !couplePays && ` · tu costo ${money(Number(cost) * guests)}`}
             </p>
           )}
           <label>
@@ -586,6 +593,22 @@ function ItemForm(props: {
             Notas
             <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Qué incluye, condiciones..." />
           </label>
+        </div>
+        <div className="check-row">
+          <input
+            id="pkg-couple-pays"
+            type="checkbox"
+            checked={couplePays}
+            onChange={(e) => setCouplePays(e.target.checked)}
+            aria-describedby="pkg-couple-pays-hint"
+          />
+          <div>
+            <label htmlFor="pkg-couple-pays">Lo paga la pareja directo al proveedor</label>
+            <small id="pkg-couple-pays-hint">
+              Como la misa o los souvenirs: lo coordinas, pero no es cobro tuyo. Al aplicar el paquete queda como gasto
+              de la pareja (ella registra sus pagos y tú los ves) y no suma al precio del paquete.
+            </small>
+          </div>
         </div>
       </div>
       <footer className="modal-foot">
