@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import Modal from './Modal'
+import { supabase } from '../lib/supabase'
 import { formatMoney } from '../lib/money'
 import { applyPackage, fetchPackages, packageTotals } from '../lib/packages'
 import type { PackageWithItems } from '../lib/packages'
@@ -13,18 +14,22 @@ export default function ApplyPackageDialog(props: {
   applied: string[] // paquetes que ya están en la boda (por nombre)
   onClose: () => void
   onApplied: () => void
+  /** Se guardaron los invitados estimados de la boda: hay que volver a leerla */
+  onEstimateSaved: () => void
 }) {
-  const { open, wedding, applied, onClose, onApplied } = props
+  const { open, wedding, applied, onClose, onApplied, onEstimateSaved } = props
   const [packages, setPackages] = useState<PackageWithItems[] | null>(null)
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [estimate, setEstimate] = useState('')
 
   useEffect(() => {
     if (!open) return
     let cancelled = false
     setSelected('')
     setError(null)
+    setEstimate('')
     fetchPackages().then((res) => {
       if (cancelled) return
       if (res.error) setError(res.error)
@@ -35,15 +40,27 @@ export default function ApplyPackageDialog(props: {
     }
   }, [open])
 
-  const guests = wedding.guest_estimate ?? 0
+  // Sin invitados estimados, lo que se cobra por invitado saldría en $0: se piden aquí mismo
+  const missingEstimate = !wedding.guest_estimate
+  const typed = Number(estimate)
+  const guests = missingEstimate ? (typed > 0 ? Math.floor(typed) : 0) : (wedding.guest_estimate ?? 0)
   const pkg = packages?.find((p) => p.id === selected)
   const repeated = pkg ? applied.includes(pkg.name) : false
+  const needsEstimate = missingEstimate && !!pkg?.items.some((i) => i.pricing_model === 'per_guest')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!selected) return
     setError(null)
     setBusy(true)
+    if (needsEstimate && guests > 0) {
+      const { error: estErr } = await supabase.from('weddings').update({ guest_estimate: guests }).eq('id', wedding.id)
+      if (estErr) {
+        setBusy(false)
+        return setError('No pudimos guardar los invitados estimados. Intenta de nuevo.')
+      }
+      onEstimateSaved()
+    }
     const err = await applyPackage(wedding.id, selected)
     setBusy(false)
     if (err) return setError(err)
@@ -86,6 +103,27 @@ export default function ApplyPackageDialog(props: {
                   </label>
                 )
               })}
+            </div>
+          )}
+          {needsEstimate && (
+            <div>
+              <label>
+                Invitados estimados
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  placeholder="Ej. 150"
+                  value={estimate}
+                  onChange={(e) => setEstimate(e.target.value)}
+                />
+              </label>
+              <p className={guests > 0 ? 'field-hint' : 'form-note warning-note'}>
+                {guests > 0
+                  ? `${pkg?.name} cobra servicios por invitado: se calculan con ${guests} y se recalculan solos si cambia el número.`
+                  : `${pkg?.name} cobra servicios por invitado y esta boda aún no tiene invitados estimados. Ponlos aquí; si no, esos servicios quedan en $0.`}
+              </p>
             </div>
           )}
           {repeated && (

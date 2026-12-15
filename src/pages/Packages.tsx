@@ -260,6 +260,7 @@ export default function Packages() {
         {packageForm !== null && (
           <PackageForm
             pkg={packageForm === 'new' ? null : packageForm}
+            bases={(packages ?? []).filter((p) => p.items.length > 0)}
             nextPosition={packages?.length ?? 0}
             onCancel={() => setPackageForm(null)}
             onSaved={(created) => {
@@ -329,15 +330,19 @@ export default function Packages() {
 
 function PackageForm(props: {
   pkg: PackageWithItems | null
+  /** Paquetes de los que se puede partir al crear uno nuevo */
+  bases: PackageWithItems[]
   nextPosition: number
   onCancel: () => void
   onSaved: (created: PackageWithItems | null) => void
 }) {
-  const { pkg, nextPosition, onCancel, onSaved } = props
+  const { pkg, bases, nextPosition, onCancel, onSaved } = props
   const [name, setName] = useState(pkg?.name ?? '')
   const [description, setDescription] = useState(pkg?.description ?? '')
+  const [baseId, setBaseId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const base = bases.find((b) => b.id === baseId)
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -346,6 +351,19 @@ function PackageForm(props: {
     const row = { name: name.trim(), description: description.trim() || null }
     if (pkg) {
       const { error } = await supabase.from('planner_packages').update(row).eq('id', pkg.id)
+      setBusy(false)
+      if (error) return setError(error.message)
+      return onSaved(null)
+    }
+    if (base) {
+      // Copia los servicios del paquete base; nombre y descripción son los de este formulario
+      const { data: newId, error } = await supabase.rpc('duplicate_package', { p_package: base.id, p_name: row.name })
+      if (!error && newId) {
+        await supabase
+          .from('planner_packages')
+          .update({ description: row.description ?? base.description, position: nextPosition })
+          .eq('id', newId)
+      }
       setBusy(false)
       if (error) return setError(error.message)
       return onSaved(null)
@@ -382,13 +400,31 @@ function PackageForm(props: {
             placeholder="Opcional: para quién es, qué incluye..."
           />
         </label>
+        {!pkg && bases.length > 0 && (
+          <label>
+            Partir de
+            <select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
+              <option value="">Paquete vacío</option>
+              {bases.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.items.length} {b.items.length === 1 ? 'servicio' : 'servicios'})
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">
+              {base
+                ? `Se copian sus servicios con precios y costos; después ajustas lo que cambie. ${base.name} no se modifica.`
+                : 'Opcional: copia los servicios de otro paquete para no empezar de cero.'}
+            </span>
+          </label>
+        )}
       </div>
       <footer className="modal-foot">
         <button type="button" className="secondary" onClick={onCancel}>
           Cancelar
         </button>
         <button type="submit" disabled={busy || !name.trim()}>
-          {busy ? 'Guardando...' : pkg ? 'Guardar' : 'Crear paquete'}
+          {busy ? 'Guardando...' : pkg ? 'Guardar' : base ? 'Crear con sus servicios' : 'Crear paquete'}
         </button>
       </footer>
     </form>

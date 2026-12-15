@@ -646,7 +646,7 @@ export default function ExpenseBoard({
   /** Avisa los totales cada vez que cargan (p. ej. para el resumen del viaje) */
   onTotals?: (totals: ItemTotal[]) => void
 }) {
-  const { wedding, access, requests, reloadRequests } = useOutletContext<WeddingContext>()
+  const { wedding, access, requests, reloadRequests, reloadWedding } = useOutletContext<WeddingContext>()
   // Solicitudes pendientes por servicio, y una marca que cambia al aprobarse alguna (el servicio cambió)
   const pendingByItem = groupBy(
     requests.filter((r) => r.status === 'pending' && r.item_id),
@@ -1315,6 +1315,7 @@ export default function ExpenseBoard({
           applied={[...new Set(items.map((i) => i.package_name).filter((n): n is string => !!n))]}
           onClose={() => setApplyingPackage(false)}
           onApplied={loadAll}
+          onEstimateSaved={reloadWedding}
         />
       )}
 

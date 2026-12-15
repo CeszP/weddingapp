@@ -14,6 +14,7 @@ type Props = {
 // El foco inicial va al campo con data-autofocus o, si no hay, al primer campo.
 export default function Modal({ open, onClose, title, subtitle, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const downOnBackdrop = useRef(false)
 
   useEffect(() => {
     const dialog = ref.current
@@ -37,8 +38,14 @@ export default function Modal({ open, onClose, title, subtitle, children }: Prop
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
+      // Solo cierra si el clic empezó y terminó en el fondo: al seleccionar texto en un campo y soltar
+      // afuera, el navegador manda el clic al fondo y no debe cerrarse
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget && downOnBackdrop.current) onClose()
+        downOnBackdrop.current = false
       }}
     >
       <div className="modal-panel">
