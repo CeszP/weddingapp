@@ -5619,3 +5619,12 @@ button.package-item:hover {
     justify-self: center;
   }
 }
+
+/* Borrar la boda: discreto, al final del tablero */
+.delete-wedding-row {
+  margin: 24px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 14px;
+}

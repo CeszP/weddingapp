@@ -23,6 +23,7 @@ import { formatMoney } from '../lib/money'
 import { daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { UpcomingRow } from '../lib/upcoming'
 import Modal from '../components/Modal'
+import DeleteWedding from '../components/DeleteWedding'
 import { LocksCard } from '../components/Locks'
 import type { WeddingContext } from './WeddingLayout'
 
@@ -443,6 +444,8 @@ export default function Dashboard() {
           }}
         />
       </Modal>
+
+      <DeleteWedding wedding={wedding} access={access} />
     </div>
   )
 }
