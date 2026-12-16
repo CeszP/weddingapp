@@ -17,6 +17,8 @@ import Honeymoon from './pages/Honeymoon'
 import Requests from './pages/Requests'
 import Banquet from './pages/Banquet'
 import Packages from './pages/Packages'
+import WeddingDay from './pages/WeddingDay'
+import DayPage from './pages/DayPage'
 
 function App() {
   return (
@@ -61,10 +63,12 @@ function App() {
         <Route path="luna-de-miel" element={<Honeymoon />} />
         <Route path="solicitudes" element={<Requests />} />
         <Route path="banquete" element={<Banquet />} />
+        <Route path="dia" element={<WeddingDay />} />
       </Route>
 
       {/* Invitación de cada familia: pública, sin cuenta */}
       <Route path="/i/:token" element={<PublicInvitation />} />
+      <Route path="/dia/:token" element={<DayPage />} />
     </Routes>
   )
 }

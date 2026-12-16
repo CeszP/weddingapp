@@ -5168,3 +5168,454 @@ button.package-item:hover {
 .account-plan .field-hint {
   margin: 0;
 }
+
+/* Día de la boda ------------------------------------------------------------------ */
+/* Página del invitado (/dia/:token): pensada para el celular, a una mano */
+.day-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.day-loading {
+  opacity: 0;
+}
+
+.day-head {
+  text-align: center;
+  padding: 36px 20px 8px;
+}
+
+.day-eyebrow {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.day-title {
+  font-family: var(--heading);
+  font-weight: 500;
+  font-size: clamp(32px, 9vw, 48px);
+  line-height: 1.1;
+  margin: 6px 0;
+  color: var(--text-h);
+}
+
+.day-sub {
+  margin: 0;
+  font-size: 15px;
+}
+
+.day-sub button.link {
+  font-size: 14px;
+}
+
+.day-main {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 16px 32px;
+  box-sizing: border-box;
+  flex: 1;
+}
+
+.day-center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.day-name {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 360px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.day-name label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-h);
+  margin-top: 12px;
+}
+
+.day-name input {
+  height: 48px;
+  font-size: 17px;
+}
+
+.day-name button[type='submit'] {
+  height: 50px;
+  font-size: 17px;
+}
+
+.day-upload {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.day-upload-main {
+  height: 56px;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+}
+
+.day-upload button.day-upload-camera {
+  height: 56px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  padding: 0 16px;
+}
+
+.day-progress {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.day-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.day-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.day-notice.ok {
+  color: var(--success);
+}
+
+.day-closed {
+  text-align: center;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-size: 15px;
+}
+
+.day-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.day-gallery-head h2,
+.day-gallery-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+
+.day-empty {
+  text-align: center;
+  padding: 32px 12px;
+  color: var(--text);
+}
+
+.day-foot {
+  text-align: center;
+  font-size: 12px;
+  padding: 16px;
+  color: var(--text);
+  opacity: 0.7;
+}
+
+/* Cuadrícula de fotos (invitado y app) */
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 4px;
+}
+
+.photo-grid li {
+  aspect-ratio: 1;
+}
+
+.photo-grid button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--code-bg);
+}
+
+.photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (min-width: 640px) {
+  .photo-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 6px;
+  }
+}
+
+/* Visor de una foto a pantalla completa */
+.photo-viewer {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: rgba(15, 10, 8, 0.96);
+  color: #fff;
+}
+
+.photo-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-viewer::backdrop {
+  background: rgba(15, 10, 8, 0.96);
+}
+
+.photo-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.photo-viewer-bar > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.photo-viewer-bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-viewer-bar small {
+  opacity: 0.7;
+  font-size: 13px;
+}
+
+.photo-viewer button.photo-viewer-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #fff;
+  border-radius: 50%;
+}
+
+.photo-viewer button.photo-viewer-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.photo-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px 12px;
+}
+
+.photo-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.photo-viewer button.photo-viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.photo-viewer-nav.prev {
+  left: 12px;
+}
+
+.photo-viewer-nav.next {
+  right: 12px;
+}
+
+/* En el celular se cambia deslizando; las flechas solo estorban */
+@media (hover: none) {
+  .photo-viewer button.photo-viewer-nav {
+    display: none;
+  }
+}
+
+.photo-viewer-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.photo-viewer-confirm span {
+  flex: 1;
+  min-width: 180px;
+}
+
+.photo-viewer-confirm button.secondary {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.5);
+  align-self: auto;
+}
+
+/* Pantalla de la app: QR y galería */
+.day-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.day-qr-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: center;
+}
+
+.day-qr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.day-qr-text h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.day-qr-text .card-caption {
+  margin: 0;
+}
+
+.day-premium {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--gold-bg);
+}
+
+.day-premium p {
+  margin: 0;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-h);
+}
+
+.day-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.day-link-actions .button-link {
+  display: inline-flex;
+}
+
+.day-link-actions button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-qr {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+.day-qr img {
+  width: 200px;
+  height: 200px;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+@media (max-width: 640px) {
+  .day-qr-card {
+    grid-template-columns: 1fr;
+  }
+
+  .day-qr {
+    order: -1;
+    justify-self: center;
+  }
+}

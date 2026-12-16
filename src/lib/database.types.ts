@@ -943,6 +943,51 @@ export type Database = {
           },
         ]
       }
+      wedding_photos: {
+        Row: {
+          created_at: string
+          guest_key: string
+          guest_name: string
+          height: number | null
+          id: string
+          path: string
+          removed: boolean
+          wedding_id: string
+          width: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          guest_key: string
+          guest_name: string
+          height?: number | null
+          id?: string
+          path: string
+          removed?: boolean
+          wedding_id: string
+          width?: number | null
+        }
+        Update: {
+          created_at?: string
+          guest_key?: string
+          guest_name?: string
+          height?: number | null
+          id?: string
+          path?: string
+          removed?: boolean
+          wedding_id?: string
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_photos_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wedding_private: {
         Row: {
           honeymoon_budget: number | null
@@ -1023,6 +1068,8 @@ export type Database = {
           created_at: string | null
           created_by: string
           currency: string
+          day_open: boolean
+          day_token: string | null
           event_date: string | null
           guest_estimate: number | null
           guests_choose_menu: boolean
@@ -1036,6 +1083,8 @@ export type Database = {
           created_at?: string | null
           created_by?: string
           currency?: string
+          day_open?: boolean
+          day_token?: string | null
           event_date?: string | null
           guest_estimate?: number | null
           guests_choose_menu?: boolean
@@ -1048,6 +1097,8 @@ export type Database = {
           created_at?: string | null
           created_by?: string
           currency?: string
+          day_open?: boolean
+          day_token?: string | null
           event_date?: string | null
           guest_estimate?: number | null
           guests_choose_menu?: boolean
@@ -1104,6 +1155,17 @@ export type Database = {
     }
     Functions: {
       accept_wedding_invite: { Args: { p_token: string }; Returns: string }
+      add_day_photo: {
+        Args: {
+          p_guest_key: string
+          p_guest_name: string
+          p_height?: number
+          p_path: string
+          p_token: string
+          p_width?: number
+        }
+        Returns: string
+      }
       add_default_honeymoon_tasks: { Args: { w: string }; Returns: undefined }
       apply_account_payment: {
         Args: {
@@ -1140,6 +1202,21 @@ export type Database = {
         Args: { p_role?: string; w: string }
         Returns: string
       }
+      day_info: { Args: { p_token: string }; Returns: Json }
+      day_photo_removed: { Args: { p: string }; Returns: boolean }
+      day_photos: {
+        Args: { p_guest_key: string; p_token: string }
+        Returns: {
+          created_at: string
+          guest_name: string
+          height: number
+          id: string
+          mine: boolean
+          path: string
+          width: number
+        }[]
+      }
+      day_upload_ok: { Args: { t: string }; Returns: boolean }
       duplicate_package: {
         Args: { p_name: string; p_package: string }
         Returns: string
@@ -1169,9 +1246,18 @@ export type Database = {
         Returns: Json
       }
       planner_quota: { Args: Record<PropertyKey, never>; Returns: Json }
+      remove_day_photo: {
+        Args: { p_guest_key: string; p_id: string }
+        Returns: string
+      }
+      reset_day_token: { Args: { p_wedding: string }; Returns: string }
       resolve_change_request: {
         Args: { p_approve: boolean; p_id: string; p_response?: string }
         Returns: undefined
+      }
+      set_day_open: {
+        Args: { p_open: boolean; p_wedding: string }
+        Returns: string
       }
       shared_budget: { Args: { w: string }; Returns: number }
       submit_rsvp: {

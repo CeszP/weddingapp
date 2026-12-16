@@ -139,6 +139,7 @@ export default function WeddingLayout() {
           <NavLink to={`/weddings/${weddingId}/invitados`}>Invitados</NavLink>
           <NavLink to={`/weddings/${weddingId}/mesas`}>Mesas</NavLink>
           <NavLink to={`/weddings/${weddingId}/banquete`}>Banquete</NavLink>
+          <NavLink to={`/weddings/${weddingId}/dia`}>Día de la boda</NavLink>
           {/* La luna de miel es solo de la pareja */}
           {access.role === 'couple' && <NavLink to={`/weddings/${weddingId}/luna-de-miel`}>Luna de miel</NavLink>}
           {/* Con planner: lo que la pareja pide y él aprueba */}
