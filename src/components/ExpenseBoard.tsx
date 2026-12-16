@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   Briefcase,
   ChevronDown,
@@ -22,12 +22,12 @@ import {
 import { supabase } from '../lib/supabase'
 import { formatDate, liquidationDate, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
-import { deleteDocuments, openDocument, uploadDocument } from '../lib/documents'
+import { deleteDocuments, deleteItemDocuments, openDocument, uploadDocument } from '../lib/documents'
 import type { Attachment } from '../lib/documents'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import ApplyPackageDialog from './ApplyPackage'
-import { RequestCard, RequestDialog } from './Requests'
+import { DeleteRequestDialog, RequestCard, RequestDialog } from './Requests'
 import { changesOf } from '../lib/requests'
 import CatalogConcept, { buildCatalog } from './CatalogConcept'
 import AccountPaymentDialog from './AccountPayment'
@@ -790,6 +790,13 @@ export default function ExpenseBoard({
   const trip = scope === 'honeymoon'
   // Servicios que la pareja pidió y el planner aún no aprueba: se ven en la lista sin sumar
   const pendingNew = trip ? [] : requests.filter((r) => r.status === 'pending' && r.kind === 'item_new')
+  // Abonos que la pareja avisó y el planner aún no confirma
+  const pendingAbonos = trip ? [] : requests.filter((r) => r.status === 'pending' && r.kind === 'account_payment')
+  const pendingAbonoTotal = pendingAbonos.reduce((s, r) => s + Number(changesOf(r).amount ?? 0), 0)
+  // Pedir que quiten un servicio del planner, y borrar un gasto propio
+  const [askingDelete, setAskingDelete] = useState<BudgetItem | null>(null)
+  const [removingItem, setRemovingItem] = useState<BudgetItem | null>(null)
+  const [removing, setRemoving] = useState(false)
   const canAskService = !planner && !trip && !!wedding.planner_id
   // El planner carga servicios desde su catálogo
   const canApplyPackage = planner && !trip && access.canManage
@@ -871,10 +878,40 @@ export default function ExpenseBoard({
       .filter(([, list]) => list.length >= 2)
       .map(([k, list]) => make(`v:${k}`, list[0].item.vendor!.trim(), list))
       .sort((a, b) => a.label.localeCompare(b.label, 'es'))
-    return open.length >= 2
-      ? [make('all', planner ? 'Todos tus servicios' : 'Todos sus gastos', open), ...vendors]
-      : vendors
-  }, [trip, items, totalsByItem, access, planner])
+    const own =
+      open.length >= 2 ? [make('all', planner ? 'Todos tus servicios' : 'Todos sus gastos', open), ...vendors] : vendors
+
+    // La pareja también abona a lo del planner, pero él lo confirma. Lo ya avisado no se vuelve a ofrecer.
+    if (planner || !wedding.planner_id) return own
+    const plannerOpen = items
+      .filter((i) => i.owner === 'planner' && i.pricing_model !== 'open')
+      .map((i) => {
+        const t = totalsByItem[i.id]
+        return { item: i, remaining: Math.max((t?.couple_share ?? 0) - (t?.paid_by_couple ?? 0), 0) }
+      })
+      .filter((x) => x.remaining > 0)
+    const plannerAccount = make('planner', `Servicios de ${access.plannerName ?? 'su planner'}`, plannerOpen)
+    plannerAccount.remaining = Math.max(plannerAccount.remaining - pendingAbonoTotal, 0)
+    plannerAccount.request = true
+    return plannerAccount.remaining > 0 ? [plannerAccount, ...own] : own
+  }, [trip, items, totalsByItem, access, planner, wedding.planner_id, pendingAbonoTotal])
+
+  // Borrar un gasto propio: primero sus archivos (la base borra pagos y registros sola)
+  async function removeItem() {
+    if (!removingItem) return
+    setError(null)
+    setRemoving(true)
+    const docsError = await deleteItemDocuments(removingItem.id)
+    const { error } = docsError
+      ? { error: { message: docsError } }
+      : await supabase.from('budget_items').delete().eq('id', removingItem.id)
+    setRemoving(false)
+    if (error) return setError(error.message)
+    setRemovingItem(null)
+    setEditingId(null)
+    setExpanded(null)
+    await loadAll()
+  }
 
   const applyData = useCallback(
     (data: ExpensesData) => {
@@ -1170,7 +1207,21 @@ export default function ExpenseBoard({
           </div>
         </div>
       )}
-      {error && !showCreate && !editingId && !paymentDialog && !deleting && <p className="error">{error}</p>}
+      {error && !showCreate && !editingId && !paymentDialog && !deleting && !removingItem && (
+        <p className="error">{error}</p>
+      )}
+
+      {pendingAbonos.length > 0 && (
+        <p className="readonly-note abono-pending-note">
+          <Clock size={14} aria-hidden />
+          <span>
+            {planner
+              ? `La pareja avisó ${pendingAbonos.length === 1 ? 'un abono' : `${pendingAbonos.length} abonos`} por ${formatMoney(pendingAbonoTotal, wedding.currency)}. Confírmalo cuando te llegue el dinero.`
+              : `${formatMoney(pendingAbonoTotal, wedding.currency)} en abonos por confirmar por ${access.plannerName ?? 'su planner'}.`}
+          </span>
+          <Link to={`/weddings/${wedding.id}/solicitudes`}>{planner ? 'Revisar' : 'Ver'}</Link>
+        </p>
+      )}
 
       <ul className="expense-list">
         {items.map((item) => {
@@ -1232,7 +1283,15 @@ export default function ExpenseBoard({
                     </span>
                   )}
                   {(pendingByItem[item.id]?.length ?? 0) > 0 && (
-                    <span className="badge badge-pending">{planner ? 'Cambio solicitado' : 'Cambio pendiente'}</span>
+                    <span className="badge badge-pending">
+                      {pendingByItem[item.id].some((r) => r.kind === 'item_delete')
+                        ? planner
+                          ? 'Piden quitarlo'
+                          : 'Por quitar'
+                        : planner
+                          ? 'Cambio solicitado'
+                          : 'Cambio pendiente'}
+                    </span>
                   )}
                   {item.owner === 'planner' && !planner && (
                     <span className="badge badge-planner" title={access.plannerName ?? undefined}>
@@ -1352,9 +1411,22 @@ export default function ExpenseBoard({
                       </span>
                       {/* La pareja pide el cambio y el planner lo aprueba (una solicitud abierta a la vez) */}
                       {!planner && !pendingByItem[item.id] && (
-                        <button type="button" className="secondary btn-icon btn-sm" onClick={() => setRequesting(item)}>
-                          <MessageSquarePlus size={16} /> Solicitar cambio
-                        </button>
+                        <span className="readonly-actions">
+                          <button
+                            type="button"
+                            className="secondary btn-icon btn-sm"
+                            onClick={() => setRequesting(item)}
+                          >
+                            <MessageSquarePlus size={16} /> Solicitar cambio
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary btn-icon btn-sm"
+                            onClick={() => setAskingDelete(item)}
+                          >
+                            <Trash2 size={16} /> Pedir que lo quiten
+                          </button>
+                        </span>
                       )}
                     </div>
                   )}
@@ -1545,9 +1617,55 @@ export default function ExpenseBoard({
         weddingId={wedding.id}
         currency={wedding.currency}
         accounts={accounts}
+        plannerName={access.plannerName}
         onClose={() => setAbonando(false)}
-        onSaved={loadAll}
+        onSaved={(requested) => (requested ? reloadRequests() : loadAll())}
       />
+
+      <DeleteRequestDialog
+        item={askingDelete}
+        total={askingDelete ? (totalsByItem[askingDelete.id]?.total ?? 0) : 0}
+        paid={askingDelete ? (totalsByItem[askingDelete.id]?.paid ?? 0) : 0}
+        currency={wedding.currency}
+        weddingId={wedding.id}
+        plannerName={access.plannerName}
+        onClose={() => setAskingDelete(null)}
+        onSent={reloadRequests}
+      />
+
+      <ConfirmDialog
+        open={removingItem !== null}
+        title={planner ? '¿Borrar este servicio?' : '¿Borrar este gasto?'}
+        subtitle={removingItem?.concept}
+        confirmLabel="Borrar"
+        danger
+        busy={removing}
+        error={removingItem ? error : null}
+        onConfirm={removeItem}
+        onClose={() => setRemovingItem(null)}
+      >
+        {removingItem && (
+          <>
+            {(() => {
+              const pays = paymentsByItem[removingItem.id] ?? []
+              const paidTotal = pays.filter((p) => p.paid_on).reduce((s, p) => s + Number(p.amount), 0)
+              const docs = docsByItem[removingItem.id]?.length ?? 0
+              const parts = [
+                pays.length > 0 && `${pays.length} ${pays.length === 1 ? 'pago' : 'pagos'}`,
+                docs > 0 && `${docs} ${docs === 1 ? 'documento' : 'documentos'}`,
+              ].filter(Boolean)
+              return (
+                <p>
+                  {parts.length > 0
+                    ? `También se borran: ${parts.join(' y ')}${paidTotal > 0 ? ` (${formatMoney(paidTotal, wedding.currency)} ya pagados)` : ''}.`
+                    : 'Aún no tiene pagos ni documentos.'}
+                </p>
+              )
+            })()}
+            <p className="warning-note form-note">Esta acción no se puede deshacer.</p>
+          </>
+        )}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={deleting !== null}
@@ -1748,6 +1866,18 @@ export default function ExpenseBoard({
             />
           </div>
           <footer className="modal-foot">
+            <button
+              type="button"
+              className="link danger-link"
+              onClick={() => {
+                const item = items.find((i) => i.id === editingId) ?? null
+                setError(null)
+                setEditingId(null)
+                setRemovingItem(item)
+              }}
+            >
+              Borrar
+            </button>
             <button type="button" className="secondary" onClick={() => setEditingId(null)}>
               Cancelar
             </button>

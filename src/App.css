@@ -3531,12 +3531,29 @@ button.link.danger-link {
 
 /* Aviso del gasto con botón para solicitar el cambio */
 .readonly-note .btn-sm {
-  margin-left: auto;
   flex-shrink: 0;
 }
 
 .readonly-note {
   flex-wrap: wrap;
+}
+
+/* Solicitar cambio / pedir que lo quiten, a la derecha del aviso */
+.readonly-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Abonos avisados por la pareja que el planner aún no confirma */
+.abono-pending-note {
+  margin-bottom: 12px;
+}
+
+.abono-pending-note a {
+  margin-left: auto;
+  font-weight: 600;
 }
 
 .requests-alert {

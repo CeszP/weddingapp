@@ -4,9 +4,11 @@ import Modal from './Modal'
 import { supabase } from '../lib/supabase'
 import { formatDate, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
+import { createRequest } from '../lib/requests'
 
-// Una cuenta: los gastos de un mismo proveedor, o todos los de quien registra (p. ej. todo lo del planner)
-export type Account = { key: string; label: string; itemIds: string[]; remaining: number }
+// Una cuenta: los gastos de un mismo proveedor, o todos los de quien registra (p. ej. todo lo del planner).
+// request: servicios del planner vistos por la pareja; el abono se le avisa y él lo confirma.
+export type Account = { key: string; label: string; itemIds: string[]; remaining: number; request?: boolean }
 
 type Part = { item_id: string; concept: string; due: string | null; amount: number }
 type Plan = { total_due: number; allocation: Part[] }
@@ -23,10 +25,13 @@ export default function AccountPaymentDialog(props: {
   weddingId: string
   currency: string
   accounts: Account[]
+  plannerName: string | null
   onClose: () => void
-  onSaved: () => void
+  /** requested: se mandó al planner para que lo confirme (no se registró todavía) */
+  onSaved: (requested: boolean) => void
 }) {
-  const { open, weddingId, currency, accounts, onClose, onSaved } = props
+  const { open, weddingId, currency, accounts, plannerName, onClose, onSaved } = props
+  const who = plannerName ?? 'su planner'
   const money = (n: number) => formatMoney(n, currency)
   const [accountKey, setAccountKey] = useState('')
   const [amount, setAmount] = useState('')
@@ -78,6 +83,24 @@ export default function AccountPaymentDialog(props: {
     if (!account) return
     setError(null)
     setBusy(true)
+    if (account.request) {
+      const err = await createRequest({
+        weddingId,
+        kind: 'account_payment',
+        changes: {
+          amount: value,
+          paid_on: paidOn || todayISO(),
+          method: method.trim() || null,
+          items: account.itemIds,
+          label: account.label,
+        },
+        message: '',
+      })
+      setBusy(false)
+      if (err) return setError('No pudimos mandar el abono. Intenta de nuevo.')
+      onSaved(true)
+      return onClose()
+    }
     const { error } = await supabase.rpc('apply_account_payment', {
       p_wedding: weddingId,
       p_items: account.itemIds,
@@ -87,7 +110,7 @@ export default function AccountPaymentDialog(props: {
     })
     setBusy(false)
     if (error) return setError(errorMessage(error.message, money(account.remaining)))
-    onSaved()
+    onSaved(false)
     onClose()
   }
 
@@ -134,6 +157,11 @@ export default function AccountPaymentDialog(props: {
             </label>
           </div>
 
+          {account?.request && (
+            <p className="form-note">
+              Estos servicios los administra {who}: le avisamos del abono y, cuando lo confirme, queda registrado.
+            </p>
+          )}
           {tooMuch && account && (
             <p className="form-note warning-note">
               Es más de lo que falta en esta cuenta ({money(account.remaining)}).
@@ -168,7 +196,13 @@ export default function AccountPaymentDialog(props: {
             Cancelar
           </button>
           <button type="submit" disabled={busy || !account || !(value > 0) || tooMuch}>
-            {busy ? 'Registrando...' : 'Registrar abono'}
+            {busy
+              ? account?.request
+                ? 'Enviando...'
+                : 'Registrando...'
+              : account?.request
+                ? `Avisar a ${who}`
+                : 'Registrar abono'}
           </button>
         </footer>
       </form>

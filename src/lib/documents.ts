@@ -87,8 +87,19 @@ export async function deleteDocuments(list: Attachment[]) {
   return error?.message ?? null
 }
 
+// Antes de borrar un gasto: sus archivos (la base borra los registros sola, pero no los archivos)
+export async function deleteItemDocuments(itemId: string) {
+  const { data, error } = await supabase.from('attachments').select('*').eq('item_id', itemId)
+  if (error) return error.message
+  return deleteDocuments(data ?? [])
+}
+
 export function documentMeta(a: Attachment) {
-  const size = a.size ? (a.size > 1024 * 1024 ? `${(a.size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(a.size / 1024)} KB`) : null
+  const size = a.size
+    ? a.size > 1024 * 1024
+      ? `${(a.size / 1024 / 1024).toFixed(1)} MB`
+      : `${Math.ceil(a.size / 1024)} KB`
+    : null
   const date = new Date(a.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
   return [date, size].filter(Boolean).join(' · ')
 }

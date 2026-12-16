@@ -4,6 +4,8 @@ import { ArrowRight, Check, CircleCheck, Clock, MessageSquare, X } from 'lucide-
 import Modal from './Modal'
 import { cancelRequest, changeRows, createRequest, requestFields, resolveRequest, statusLabels } from '../lib/requests'
 import { changesOf } from '../lib/requests'
+import { deleteItemDocuments } from '../lib/documents'
+import { formatMoney } from '../lib/money'
 import { areaLabels } from '../lib/locks'
 import type { Area } from '../lib/locks'
 import type { ChangeRequest, Changes, RequestStatus } from '../lib/requests'
@@ -21,9 +23,31 @@ const statusClass: Record<RequestStatus, string> = {
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
+const beforeOf = (r: ChangeRequest) =>
+  r.before && typeof r.before === 'object' && !Array.isArray(r.before) ? (r.before as Record<string, unknown>) : {}
+
+// Aprobar: qué dice el botón y qué hace la app antes de pedirle a la base que lo aplique
+function approveLabel(r: ChangeRequest, hasRows: boolean) {
+  if (r.kind === 'item_new') return 'Aprobar y agregar'
+  if (r.kind === 'item_delete') return 'Aprobar y quitar'
+  if (r.kind === 'account_payment') return 'Confirmar abono'
+  return hasRows ? 'Aprobar y aplicar' : 'Marcar como atendida'
+}
+
+async function approve(r: ChangeRequest) {
+  // Los archivos del servicio se borran antes: después ya no habría permiso para tocarlos
+  if (r.kind === 'item_delete' && r.item_id) {
+    const err = await deleteItemDocuments(r.item_id)
+    if (err) return err
+  }
+  return resolveRequest(r.id, true, '')
+}
+
 export function requestTitle(r: ChangeRequest) {
   const c = changesOf(r)
   if (r.kind === 'item_new') return `Servicio nuevo: ${String(c.concept ?? '')}`
+  if (r.kind === 'item_delete') return `Quitar ${r.item?.concept ?? String(beforeOf(r).concept ?? 'un servicio')}`
+  if (r.kind === 'account_payment') return 'Abono a cuenta'
   if (r.kind === 'area_note') return `Cambio en ${(areaLabels[c.area as Area] ?? 'la boda').toLowerCase()}`
   if (r.kind === 'menu_choice') return `Platillo de ${String(c.guest_name ?? 'un invitado')}`
   return `Cambio en ${r.item?.concept ?? 'un servicio'}`
@@ -66,7 +90,7 @@ export function RequestCard({
   return (
     <article className={`request-card ${status}`}>
       <header className="request-head">
-        {showTitle && <h4>{requestTitle(r)}</h4>}
+        {(showTitle || r.kind === 'item_delete') && <h4>{requestTitle(r)}</h4>}
         <span className={`badge ${statusClass[status]}`}>
           {pending ? (
             <Clock size={12} aria-hidden />
@@ -110,6 +134,15 @@ export function RequestCard({
         </p>
       )}
 
+      {canResolve && r.kind === 'item_delete' && (
+        <p className="form-note warning-note">Al aprobar se borra el servicio con sus pagos y documentos.</p>
+      )}
+      {canResolve && r.kind === 'account_payment' && (
+        <p className="form-note">
+          Confírmalo cuando te llegue el dinero: se reparte entre esos servicios, primero lo que vence antes.
+        </p>
+      )}
+
       {error && <p className="error">{error}</p>}
 
       {canResolve && !rejecting && (
@@ -117,20 +150,8 @@ export function RequestCard({
           <button type="button" className="secondary btn-icon" onClick={() => setRejecting(true)} disabled={busy}>
             <X size={16} /> Rechazar
           </button>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={() => run(() => resolveRequest(r.id, true, ''))}
-            disabled={busy}
-          >
-            <Check size={16} />{' '}
-            {busy
-              ? 'Guardando...'
-              : r.kind === 'item_new'
-                ? 'Aprobar y agregar'
-                : rows.length > 0
-                  ? 'Aprobar y aplicar'
-                  : 'Marcar como atendida'}
+          <button type="button" className="btn-icon" onClick={() => run(() => approve(r))} disabled={busy}>
+            <Check size={16} /> {busy ? 'Guardando...' : approveLabel(r, rows.length > 0)}
           </button>
         </div>
       )}
@@ -377,5 +398,89 @@ function RequestForm(props: {
         </button>
       </footer>
     </form>
+  )
+}
+
+// La pareja pide quitar un servicio del planner (se arrepintieron, ya no les alcanza...)
+export function DeleteRequestDialog({
+  item,
+  total,
+  paid,
+  currency,
+  weddingId,
+  plannerName,
+  onClose,
+  onSent,
+}: {
+  item: BudgetItem | null
+  total: number
+  paid: number
+  currency: string
+  weddingId: string
+  plannerName: string | null
+  onClose: () => void
+  onSent: () => void
+}) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const who = plannerName ?? 'su planner'
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!item) return
+    setError(null)
+    setBusy(true)
+    const err = await createRequest({
+      weddingId,
+      kind: 'item_delete',
+      itemId: item.id,
+      changes: {},
+      before: { concept: item.concept, total, paid },
+      message,
+    })
+    setBusy(false)
+    if (err) return setError(err)
+    setMessage('')
+    onSent()
+    onClose()
+  }
+
+  return (
+    <Modal open={item !== null} onClose={onClose} title="Pedir que lo quiten" subtitle={item?.concept}>
+      <form onSubmit={submit} className="modal-form">
+        <div className="modal-body">
+          {error && <p className="error">{error}</p>}
+          <p className="form-note">
+            Este servicio lo administra {who}. Si lo aprueba, se quita de su lista
+            {paid > 0 ? ' junto con sus pagos registrados' : ''}.
+          </p>
+          {paid > 0 && (
+            <p className="form-note warning-note">
+              Ya llevan {formatMoney(paid, currency)} pagados. Pregunten a {who} qué pasa con ese dinero antes de
+              quitarlo.
+            </p>
+          )}
+          <label>
+            Motivo
+            <textarea
+              rows={3}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Opcional: p. ej. al final no lo vamos a contratar"
+              data-autofocus
+            />
+          </label>
+        </div>
+        <footer className="modal-foot">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="danger" disabled={busy}>
+            {busy ? 'Enviando...' : 'Enviar solicitud'}
+          </button>
+        </footer>
+      </form>
+    </Modal>
   )
 }

@@ -16,8 +16,8 @@ export const requestFields = [
   'settle_days_before_event',
 ] as const
 export type RequestField = (typeof requestFields)[number]
-export type Changes = Record<string, string | number | null>
-export type RequestKind = 'item_update' | 'item_new' | 'area_note' | 'menu_choice'
+export type Changes = Record<string, string | number | null | string[]>
+export type RequestKind = 'item_update' | 'item_new' | 'area_note' | 'menu_choice' | 'item_delete' | 'account_payment'
 
 export const statusLabels: Record<RequestStatus, string> = {
   pending: 'Pendiente',
@@ -80,6 +80,29 @@ export function changeRows(r: Pick<Row, 'kind' | 'changes' | 'before'>, currency
     return rows
   }
   if (r.kind === 'area_note') return []
+  const money = (v: unknown) => formatMoney(Number(v ?? 0), currency)
+  if (r.kind === 'item_delete') {
+    const rows: DiffRow[] = [{ key: 'total', label: 'Costo', before: null, after: money(before.total) }]
+    if (Number(before.paid) > 0) rows.push({ key: 'paid', label: 'Ya pagado', before: null, after: money(before.paid) })
+    return rows
+  }
+  if (r.kind === 'account_payment') {
+    const rows: DiffRow[] = [
+      { key: 'amount', label: 'Abono', before: null, after: money(changes.amount) },
+      { key: 'account', label: 'Cuenta', before: null, after: text(changes.label) },
+    ]
+    if (changes.paid_on) {
+      const d = new Date(`${String(changes.paid_on)}T00:00:00`)
+      rows.push({
+        key: 'paid_on',
+        label: 'Pagado el',
+        before: null,
+        after: d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }),
+      })
+    }
+    if (changes.method) rows.push({ key: 'method', label: 'Método', before: null, after: text(changes.method) })
+    return rows
+  }
   const pricing = changes.pricing_model ?? before.pricing_model
   return requestFields
     .filter((f) => f in changes && !(r.kind === 'item_new' && f === 'concept'))
@@ -136,6 +159,9 @@ export async function cancelRequest(id: string) {
 function requestErrorMessage(message: string) {
   if (message.includes('request_not_pending')) return 'Esta solicitud ya se resolvió.'
   if (message.includes('item_not_found')) return 'El servicio ya no existe.'
+  if (message.includes('exceeds_balance'))
+    return 'El abono es mayor a lo que falta por pagar en esos servicios. Recházalo y pídeles que lo corrijan.'
+  if (message.includes('invalid_amount')) return 'El monto del abono no es válido.'
   if (message.includes('not_allowed')) return 'Solo el planner puede resolver solicitudes.'
   return message
 }
