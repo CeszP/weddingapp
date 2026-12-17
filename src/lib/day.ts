@@ -153,3 +153,14 @@ export async function downloadPhoto(photo: DayPhoto, label: string) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+
+/** Igual que en la base: sin mayúsculas, acentos ni espacios de más ("dávid " = "David") */
+export const nameKey = (name: string) =>
+  name.trim().replace(/\s+/g, ' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/** Registra el nombre de este celular en la boda (o lo cambia). Dos celulares no pueden llamarse igual. */
+export async function joinDayGuest(token: string, key: string, name: string): Promise<'ok' | 'taken' | 'error'> {
+  const { error } = await supabase.rpc('join_day_guest', { p_token: token, p_guest_key: key, p_name: name })
+  if (!error) return 'ok'
+  return error.message.includes('name_taken') ? 'taken' : 'error'
+}

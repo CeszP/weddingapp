@@ -5932,3 +5932,22 @@ button.package-item:hover {
 .spy-missions[open] summary {
   margin-bottom: 6px;
 }
+
+/* Nombre repetido en la página del QR */
+.guest-name-taken {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--gold-bg);
+  color: var(--text-h);
+  line-height: 1.45;
+}
+
+.field-hint.warning-text {
+  color: var(--danger);
+  margin: 0;
+}
+
+.day-page .modal {
+  text-align: left;
+}

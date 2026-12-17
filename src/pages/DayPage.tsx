@@ -4,10 +4,11 @@ import { useParams } from 'react-router-dom'
 import { Camera, CircleCheck, ImagePlus, Images } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatLongDate } from '../lib/dates'
-import { loadGuest, removeMyPhoto, saveGuest, uploadDayPhoto } from '../lib/day'
+import { joinDayGuest, loadGuest, removeMyPhoto, saveGuest, uploadDayPhoto } from '../lib/day'
 import type { DayInfo, DayPhoto, Guest } from '../lib/day'
 import PhotoGallery from '../components/PhotoGallery'
 import SpyMission from '../components/SpyMission'
+import GuestNameDialog from '../components/GuestNameDialog'
 
 type Filter = 'all' | 'mine' | 'missions'
 
@@ -23,6 +24,8 @@ export default function DayPage() {
   const [tick, setTick] = useState(0)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
+  // Cambiar nombre; con 'taken', el nombre que ya usa otro celular
+  const [renaming, setRenaming] = useState<{ taken: string | null } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const validToken = /^[0-9a-f-]{36}$/i.test(token)
@@ -44,6 +47,17 @@ export default function DayPage() {
     }
     supabase.rpc('day_info', { p_token: token }).then(({ data }) => setInfo((data as DayInfo | null) ?? null))
   }, [token, validToken])
+
+  // Quien entró antes de que se registraran los nombres (o en otro navegador) queda registrado al volver.
+  // Si mientras tanto otro celular tomó su nombre, se le pide uno distinto.
+  const guestKey = guest?.key
+  useEffect(() => {
+    if (!info || !guest) return
+    joinDayGuest(token, guest.key, guest.name).then((res) => {
+      if (res === 'taken') setRenaming({ taken: guest.name })
+    })
+    // Solo al abrir la página
+  }, [info, token, guestKey])
 
   useEffect(() => {
     if (!info || !guest) return
@@ -96,7 +110,7 @@ export default function DayPage() {
     return (
       <div className="day-page">
         <main className="day-main day-center">
-          <NameForm info={info} onSave={(name) => setGuest(saveGuest(token, name))} />
+          <NameForm info={info} token={token} onSave={(name, key) => setGuest(saveGuest(token, name, key))} />
         </main>
       </div>
     )
@@ -113,21 +127,24 @@ export default function DayPage() {
         <h1 className="day-title">{info.name}</h1>
         <p className="day-sub">
           Hola, {guest.name}.{' '}
-          <button
-            type="button"
-            className="link"
-            onClick={async () => {
-              const name = window.prompt('¿Cómo te llamas?', guest.name)?.trim()
-              if (!name || name === guest.name) return
-              // Sus fotos ya subidas (y su lugar en el ranking) también llevan el nombre nuevo.
-              // Al cambiar el invitado se recargan la galería y el juego.
-              await supabase.rpc('rename_day_guest', { p_token: token, p_guest_key: guest.key, p_name: name })
-              setGuest(saveGuest(token, name, guest.key))
-            }}
-          >
+          <button type="button" className="link" onClick={() => setRenaming({ taken: null })}>
             Cambiar nombre
           </button>
         </p>
+        <GuestNameDialog
+          open={renaming !== null}
+          token={token}
+          guestKey={guest.key}
+          current={renaming?.taken ? null : guest.name}
+          taken={renaming?.taken ?? null}
+          onSaved={(name) => {
+            // Sus fotos ya subidas (y su lugar en el ranking) también llevan el nombre nuevo.
+            // Al cambiar el invitado se recargan la galería y el juego.
+            setGuest(saveGuest(token, name, guest.key))
+            setRenaming(null)
+          }}
+          onClose={() => setRenaming(null)}
+        />
       </header>
 
       <main className="day-main">
@@ -234,37 +251,70 @@ export default function DayPage() {
   )
 }
 
-function NameForm({ info, onSave }: { info: DayInfo; onSave: (name: string) => void }) {
+function NameForm({
+  info,
+  token,
+  onSave,
+}: {
+  info: DayInfo
+  token: string
+  onSave: (name: string, key: string) => void
+}) {
   const [name, setName] = useState('')
-  function submit(e: FormEvent) {
+  const [key] = useState(() => crypto.randomUUID())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [taken, setTaken] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    if (name.trim()) onSave(name)
+    const clean = name.trim().replace(/\s+/g, ' ')
+    if (!clean) return
+    setBusy(true)
+    setError(null)
+    const res = await joinDayGuest(token, key, clean)
+    setBusy(false)
+    if (res === 'taken') return setTaken(clean)
+    if (res === 'error') return setError('No pudimos entrar. Revisa tu conexión e intenta de nuevo.')
+    onSave(clean, key)
   }
   return (
-    <form onSubmit={submit} className="day-name">
-      <p className="day-eyebrow">{info.event_date ? formatLongDate(info.event_date) : 'Bienvenido'}</p>
-      <h1 className="day-title">{info.name}</h1>
-      <p className="day-sub">
-        {info.spy
-          ? 'Comparte tus fotos, mira las de todos y cumple misiones secretas para ganar puntos.'
-          : 'Comparte tus fotos de la boda y mira las de todos.'}
-      </p>
-      <label>
-        ¿Cómo te llamas?
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Tu nombre"
-          maxLength={60}
-          autoComplete="name"
-          required
-          autoFocus
-        />
-      </label>
-      <button type="submit" disabled={!name.trim()}>
-        Entrar
-      </button>
-      <p className="field-hint">Sin registrarte. Tu nombre aparece en las fotos que subas.</p>
-    </form>
+    <>
+      <form onSubmit={submit} className="day-name">
+        <p className="day-eyebrow">{info.event_date ? formatLongDate(info.event_date) : 'Bienvenido'}</p>
+        <h1 className="day-title">{info.name}</h1>
+        <p className="day-sub">
+          {info.spy
+            ? 'Comparte tus fotos, mira las de todos y cumple misiones secretas para ganar puntos.'
+            : 'Comparte tus fotos de la boda y mira las de todos.'}
+        </p>
+        <label>
+          ¿Cómo te llamas?
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Tu nombre"
+            maxLength={60}
+            autoComplete="name"
+            required
+            autoFocus
+          />
+        </label>
+        <button type="submit" disabled={!name.trim() || busy}>
+          {busy ? 'Entrando...' : 'Entrar'}
+        </button>
+        {error && <p className="error">{error}</p>}
+        <p className="field-hint">Sin registrarte. Tu nombre aparece en las fotos que subas.</p>
+      </form>
+      <GuestNameDialog
+        open={taken !== null}
+        token={token}
+        guestKey={key}
+        current={null}
+        taken={taken}
+        onSaved={(n) => onSave(n, key)}
+        onClose={() => setTaken(null)}
+      />
+    </>
   )
 }

@@ -273,6 +273,39 @@ export type Database = {
           },
         ]
       }
+      day_guests: {
+        Row: {
+          created_at: string
+          guest_key: string
+          name: string
+          name_key: string | null
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          guest_key: string
+          name: string
+          name_key?: never
+          wedding_id: string
+        }
+        Update: {
+          created_at?: string
+          guest_key?: string
+          name?: string
+          name_key?: never
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_guests_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guest_groups: {
         Row: {
           attending_count: number
@@ -1306,6 +1339,7 @@ export type Database = {
         Returns: string
       }
       day_info: { Args: { p_token: string }; Returns: Json }
+      day_name_key: { Args: { p: string }; Returns: string }
       day_photo_member: { Args: { p: string }; Returns: boolean }
       day_photo_removed: { Args: { p: string }; Returns: boolean }
       day_photos: {
@@ -1346,6 +1380,10 @@ export type Database = {
       is_planner: { Args: { w: string }; Returns: boolean }
       is_premium: { Args: { w: string }; Returns: boolean }
       item_access: { Args: { item: string }; Returns: string }
+      join_day_guest: {
+        Args: { p_guest_key: string; p_name: string; p_token: string }
+        Returns: undefined
+      }
       plan_account_payment: {
         Args: { p_amount?: number; p_items: string[]; p_wedding: string }
         Returns: Json
