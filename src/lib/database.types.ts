@@ -1355,6 +1355,10 @@ export type Database = {
         Args: { p_guest_key: string; p_id: string }
         Returns: string
       }
+      rename_day_guest: {
+        Args: { p_guest_key: string; p_name: string; p_token: string }
+        Returns: undefined
+      }
       reset_day_token: { Args: { p_wedding: string }; Returns: string }
       resolve_change_request: {
         Args: { p_approve: boolean; p_id: string; p_response?: string }

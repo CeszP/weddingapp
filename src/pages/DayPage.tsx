@@ -116,9 +116,13 @@ export default function DayPage() {
           <button
             type="button"
             className="link"
-            onClick={() => {
-              const name = window.prompt('¿Cómo te llamas?', guest.name)
-              if (name?.trim()) setGuest(saveGuest(token, name, guest.key))
+            onClick={async () => {
+              const name = window.prompt('¿Cómo te llamas?', guest.name)?.trim()
+              if (!name || name === guest.name) return
+              // Sus fotos ya subidas (y su lugar en el ranking) también llevan el nombre nuevo.
+              // Al cambiar el invitado se recargan la galería y el juego.
+              await supabase.rpc('rename_day_guest', { p_token: token, p_guest_key: guest.key, p_name: name })
+              setGuest(saveGuest(token, name, guest.key))
             }}
           >
             Cambiar nombre
