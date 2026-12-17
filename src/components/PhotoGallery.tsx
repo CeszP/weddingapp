@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Target, Trash2, X } from 'lucide-react'
 import { downloadPhoto, photoUrl } from '../lib/day'
 import type { DayPhoto } from '../lib/day'
 
@@ -36,6 +36,11 @@ export default function PhotoGallery({
                 width={p.width ?? undefined}
                 height={p.height ?? undefined}
               />
+              {p.mission && (
+                <span className="photo-mission-badge" title={p.mission}>
+                  <Target size={14} aria-hidden />
+                </span>
+              )}
             </button>
           </li>
         ))}
@@ -122,6 +127,11 @@ function PhotoViewer(props: {
             <span>
               <strong>{photo.guest_name}</strong>
               <small>{timeOf(photo.created_at)}</small>
+              {photo.mission && (
+                <small className="photo-viewer-mission">
+                  <Target size={12} aria-hidden /> Misión: {photo.mission}
+                </small>
+              )}
             </span>
             <button
               type="button"

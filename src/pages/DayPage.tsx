@@ -7,8 +7,9 @@ import { formatLongDate } from '../lib/dates'
 import { loadGuest, removeMyPhoto, saveGuest, uploadDayPhoto } from '../lib/day'
 import type { DayInfo, DayPhoto, Guest } from '../lib/day'
 import PhotoGallery from '../components/PhotoGallery'
+import SpyMission from '../components/SpyMission'
 
-type Filter = 'all' | 'mine'
+type Filter = 'all' | 'mine' | 'missions'
 
 // /dia/:token — lo que abre el QR en las mesas: el invitado escribe su nombre (sin cuenta), sube fotos
 // y ve la galería de todos. Se actualiza sola cada rato para ver lo que van subiendo los demás.
@@ -18,6 +19,8 @@ export default function DayPage() {
   const [guest, setGuest] = useState<Guest | null>(() => loadGuest(token))
   const [photos, setPhotos] = useState<DayPhoto[]>([])
   const [filter, setFilter] = useState<Filter>('all')
+  // Sube cada vez que se recarga la galería, para que el juego de espías también se actualice
+  const [tick, setTick] = useState(0)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -31,6 +34,7 @@ export default function DayPage() {
       p_guest_key: guest?.key ?? crypto.randomUUID(),
     })
     if (data) setPhotos(data as DayPhoto[])
+    setTick((t) => t + 1)
   }, [token, guest?.key, validToken])
 
   useEffect(() => {
@@ -98,7 +102,8 @@ export default function DayPage() {
     )
 
   const mine = photos.filter((p) => p.mine)
-  const shown = filter === 'mine' ? mine : photos
+  const missions = photos.filter((p) => p.mission)
+  const shown = filter === 'mine' ? mine : filter === 'missions' ? missions : photos
   const uploading = progress !== null
 
   return (
@@ -122,6 +127,8 @@ export default function DayPage() {
       </header>
 
       <main className="day-main">
+        {info.spy && <SpyMission token={token} guest={guest} refreshKey={tick} onUploaded={loadPhotos} />}
+
         {info.open ? (
           <section className="day-upload">
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={upload} />
@@ -169,7 +176,7 @@ export default function DayPage() {
             <h2>
               <Images size={18} aria-hidden /> {photos.length} {photos.length === 1 ? 'foto' : 'fotos'}
             </h2>
-            {mine.length > 0 && (
+            {(mine.length > 0 || missions.length > 0) && (
               <div className="chips">
                 <button
                   type="button"
@@ -178,13 +185,24 @@ export default function DayPage() {
                 >
                   Todas
                 </button>
-                <button
-                  type="button"
-                  className={`chip ${filter === 'mine' ? 'active' : ''}`}
-                  onClick={() => setFilter('mine')}
-                >
-                  Mías ({mine.length})
-                </button>
+                {mine.length > 0 && (
+                  <button
+                    type="button"
+                    className={`chip ${filter === 'mine' ? 'active' : ''}`}
+                    onClick={() => setFilter('mine')}
+                  >
+                    Mías ({mine.length})
+                  </button>
+                )}
+                {missions.length > 0 && (
+                  <button
+                    type="button"
+                    className={`chip ${filter === 'missions' ? 'active' : ''}`}
+                    onClick={() => setFilter('missions')}
+                  >
+                    Misiones ({missions.length})
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -197,7 +215,10 @@ export default function DayPage() {
               canRemove={(p) => !!p.mine}
               onRemove={async (p) => {
                 const err = await removeMyPhoto(p, guest)
-                if (!err) setPhotos((list) => list.filter((x) => x.id !== p.id))
+                if (!err) {
+                  setPhotos((list) => list.filter((x) => x.id !== p.id))
+                  if (p.mission) setTick((t) => t + 1)
+                }
                 return err
               }}
             />
@@ -219,7 +240,11 @@ function NameForm({ info, onSave }: { info: DayInfo; onSave: (name: string) => v
     <form onSubmit={submit} className="day-name">
       <p className="day-eyebrow">{info.event_date ? formatLongDate(info.event_date) : 'Bienvenido'}</p>
       <h1 className="day-title">{info.name}</h1>
-      <p className="day-sub">Comparte tus fotos de la boda y mira las de todos.</p>
+      <p className="day-sub">
+        {info.spy
+          ? 'Comparte tus fotos, mira las de todos y cumple misiones secretas para ganar puntos.'
+          : 'Comparte tus fotos de la boda y mira las de todos.'}
+      </p>
       <label>
         ¿Cómo te llamas?
         <input

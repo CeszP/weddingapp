@@ -844,6 +844,95 @@ export type Database = {
           },
         ]
       }
+      spy_assignments: {
+        Row: {
+          created_at: string
+          guest_key: string
+          id: string
+          mission_id: string
+          photo_id: string | null
+          status: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          guest_key: string
+          id?: string
+          mission_id: string
+          photo_id?: string | null
+          status?: string
+          wedding_id: string
+        }
+        Update: {
+          created_at?: string
+          guest_key?: string
+          id?: string
+          mission_id?: string
+          photo_id?: string | null
+          status?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spy_assignments_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "spy_missions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spy_assignments_photo_id_fkey"
+            columns: ["photo_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_photos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spy_assignments_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spy_missions: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          points: number
+          text: string
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          points?: number
+          text: string
+          wedding_id: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          points?: number
+          text?: string
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spy_missions_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wedding_invites: {
         Row: {
           accepted_at: string | null
@@ -950,6 +1039,7 @@ export type Database = {
           guest_name: string
           height: number | null
           id: string
+          mission_id: string | null
           path: string
           removed: boolean
           wedding_id: string
@@ -962,6 +1052,7 @@ export type Database = {
           guest_name: string
           height?: number | null
           id?: string
+          mission_id?: string | null
           path: string
           removed?: boolean
           wedding_id: string
@@ -973,12 +1064,20 @@ export type Database = {
           guest_name?: string
           height?: number | null
           id?: string
+          mission_id?: string | null
           path?: string
           removed?: boolean
           wedding_id?: string
           width?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "wedding_photos_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "spy_missions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "wedding_photos_wedding_id_fkey"
             columns: ["wedding_id"]
@@ -1077,6 +1176,7 @@ export type Database = {
           menu_budget_item_id: string | null
           name: string
           planner_id: string | null
+          spy_open: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1092,6 +1192,7 @@ export type Database = {
           menu_budget_item_id?: string | null
           name: string
           planner_id?: string | null
+          spy_open?: boolean
         }
         Update: {
           created_at?: string | null
@@ -1106,6 +1207,7 @@ export type Database = {
           menu_budget_item_id?: string | null
           name?: string
           planner_id?: string | null
+          spy_open?: boolean
         }
         Relationships: [
           {
@@ -1160,6 +1262,7 @@ export type Database = {
           p_guest_key: string
           p_guest_name: string
           p_height?: number
+          p_mission?: string
           p_path: string
           p_token: string
           p_width?: number
@@ -1203,6 +1306,7 @@ export type Database = {
         Returns: string
       }
       day_info: { Args: { p_token: string }; Returns: Json }
+      day_photo_member: { Args: { p: string }; Returns: boolean }
       day_photo_removed: { Args: { p: string }; Returns: boolean }
       day_photos: {
         Args: { p_guest_key: string; p_token: string }
@@ -1212,6 +1316,7 @@ export type Database = {
           height: number
           id: string
           mine: boolean
+          mission: string
           path: string
           width: number
         }[]
@@ -1259,7 +1364,37 @@ export type Database = {
         Args: { p_open: boolean; p_wedding: string }
         Returns: string
       }
+      set_spy_open: {
+        Args: { p_open: boolean; p_wedding: string }
+        Returns: undefined
+      }
       shared_budget: { Args: { w: string }; Returns: number }
+      spy_ranking: {
+        Args: { p_wedding: string }
+        Returns: {
+          guest_key: string
+          guest_name: string
+          missions: number
+          points: number
+          reached: string
+        }[]
+      }
+      spy_scores: {
+        Args: { p_wedding: string }
+        Returns: {
+          guest_key: string
+          guest_name: string
+          missions: number
+          points: number
+          reached: string
+        }[]
+      }
+      spy_seed_missions: { Args: { p_wedding: string }; Returns: undefined }
+      spy_state: {
+        Args: { p_guest_key: string; p_skip?: boolean; p_token: string }
+        Returns: Json
+      }
+      spy_wedding: { Args: { p_token: string }; Returns: string }
       submit_rsvp: {
         Args: { p_guests: Json; p_message: string; p_token: string }
         Returns: undefined

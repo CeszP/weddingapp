@@ -11,9 +11,34 @@ export type DayPhoto = {
   height: number | null
   created_at: string
   mine?: boolean
+  /** La misión del juego de espías que cumple esta foto */
+  mission?: string | null
 }
 
-export type DayInfo = { name: string; event_date: string | null; open: boolean }
+export type DayInfo = { name: string; event_date: string | null; open: boolean; spy?: boolean }
+
+// Juego de espías: la misión secreta del invitado, sus puntos y el top 5
+export type SpyMission = { id: string; text: string; points: number }
+export type SpyState =
+  | { enabled: false }
+  | {
+      enabled: true
+      mission: SpyMission | null
+      skips_left: number
+      points: number
+      done: number
+      rank: number | null
+      players: number
+      top: { name: string; points: number; me: boolean }[]
+    }
+
+export async function loadSpyState(token: string, guest: Guest, skip = false): Promise<SpyState | null> {
+  const { data, error } = await supabase.rpc('spy_state', { p_token: token, p_guest_key: guest.key, p_skip: skip })
+  return error ? null : (data as SpyState)
+}
+
+export const pointsLabel = (n: number) => (n === 1 ? '1 punto' : `${n} puntos`)
+export const LEVELS: Record<number, string> = { 1: 'Fácil', 2: 'Media', 3: 'Difícil' }
 
 export const dayLink = (token: string) => `${window.location.origin}/dia/${token}`
 
@@ -64,11 +89,18 @@ export function dayErrorMessage(message: string) {
   if (message.includes('day_closed')) return 'La subida de fotos ya está cerrada.'
   if (message.includes('too_many_photos')) return 'Ya subiste el máximo de fotos desde este celular.'
   if (message.includes('premium_required')) return 'Las fotos del día de la boda son parte de Premium.'
+  if (message.includes('spy_closed')) return 'El juego de espías ya terminó. Tu foto no se subió.'
+  if (message.includes('mission_not_active')) return 'Esa misión ya no está activa. Te asignamos otra.'
   if (message.includes('unreadable')) return 'No pudimos leer una de las fotos. Prueba con otra.'
   return 'No pudimos subir la foto. Revisa tu conexión e intenta de nuevo.'
 }
 
-export async function uploadDayPhoto(token: string, file: File, guest: Guest): Promise<string | null> {
+export async function uploadDayPhoto(
+  token: string,
+  file: File,
+  guest: Guest,
+  missionId?: string,
+): Promise<string | null> {
   let photo
   try {
     photo = await compressPhoto(file)
@@ -87,6 +119,7 @@ export async function uploadDayPhoto(token: string, file: File, guest: Guest): P
     p_guest_key: guest.key,
     p_width: photo.width,
     p_height: photo.height,
+    p_mission: missionId,
   })
   return error ? dayErrorMessage(error.message) : null
 }

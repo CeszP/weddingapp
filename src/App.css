@@ -5628,3 +5628,307 @@ button.package-item:hover {
   text-align: center;
   font-size: 14px;
 }
+
+/* Juego de espías ------------------------------------------------------------------ */
+/* Invitado: la misión secreta, en una tarjeta oscura tipo expediente */
+.spy-card {
+  background: #211b18;
+  color: #efe6dd;
+  border-radius: 16px;
+  padding: 18px 18px 16px;
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 6px 20px rgba(33, 27, 24, 0.18);
+}
+
+.spy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.spy-score {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.spy-mission {
+  margin: 4px 0 0;
+  font-family: var(--heading);
+  font-size: clamp(22px, 6vw, 28px);
+  line-height: 1.2;
+  color: #fff;
+}
+
+.spy-level {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.spy-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.spy-card button.spy-do {
+  height: 52px;
+  border-radius: 12px;
+  font-size: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #211b18;
+}
+
+.spy-card button.spy-skip {
+  height: 52px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  background: transparent;
+  color: #efe6dd;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.spy-hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.spy-notice {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.spy-notice.ok {
+  color: #9be0a8;
+}
+
+.spy-notice.error {
+  color: #ffb4a8;
+}
+
+.spy-ranking {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.spy-ranking h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.spy-ranking ol,
+.spy-admin-ranking ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rank;
+}
+
+.spy-ranking li,
+.spy-admin-ranking li {
+  counter-increment: rank;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 15px;
+}
+
+.spy-ranking li::before,
+.spy-admin-ranking li::before {
+  content: counter(rank);
+  width: 18px;
+  font-weight: 700;
+  opacity: 0.6;
+}
+
+.spy-ranking li span,
+.spy-admin-ranking li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spy-ranking li.me {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+/* Galería: las fotos de prueba llevan su misión */
+.photo-grid button {
+  position: relative;
+}
+
+.photo-mission-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(33, 27, 24, 0.75);
+  color: var(--gold);
+}
+
+.photo-viewer-bar small.photo-viewer-mission {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.9;
+  color: var(--gold);
+  white-space: normal;
+}
+
+/* App: panel del juego */
+.spy-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spy-admin h3,
+.spy-admin h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.spy-admin h4 {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.spy-admin .card-caption {
+  margin: 0;
+}
+
+.spy-admin-ranking li small {
+  font-size: 13px;
+}
+
+.spy-admin-ranking li strong {
+  min-width: 72px;
+  text-align: right;
+}
+
+.spy-missions ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.spy-missions li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.spy-missions li.off .spy-mission-text {
+  opacity: 0.5;
+}
+
+.spy-missions li > input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.spy-mission-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spy-mission-text small {
+  font-size: 13px;
+}
+
+.spy-level-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--code-bg);
+  color: var(--text-h);
+}
+
+.spy-level-chip.l2 {
+  background: var(--gold-bg);
+}
+
+.spy-level-chip.l3 {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.spy-mission-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+.spy-mission-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.spy-mission-form input {
+  flex: 1 1 260px;
+}
+
+.spy-missions summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-h);
+  padding: 4px 0;
+}
+
+.spy-missions[open] summary {
+  margin-bottom: 6px;
+}

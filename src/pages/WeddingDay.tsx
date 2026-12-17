@@ -7,6 +7,7 @@ import { dayLink, removePhoto } from '../lib/day'
 import type { DayPhoto } from '../lib/day'
 import PhotoGallery from '../components/PhotoGallery'
 import ConfirmDialog from '../components/ConfirmDialog'
+import SpyAdmin from '../components/SpyAdmin'
 import { PaymentBanner, PremiumDialog, usePaymentReturn } from '../components/Premium'
 import type { WeddingContext } from './WeddingLayout'
 
@@ -14,6 +15,7 @@ import type { WeddingContext } from './WeddingLayout'
 export default function WeddingDay() {
   const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
   const [photos, setPhotos] = useState<DayPhoto[]>([])
+  const [tick, setTick] = useState(0)
   const [qr, setQr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Se ve el cambio al momento; se suelta cuando la boda recargada ya lo trae
@@ -32,11 +34,12 @@ export default function WeddingDay() {
   const loadPhotos = useCallback(async () => {
     const { data } = await supabase
       .from('wedding_photos')
-      .select('id, path, guest_name, width, height, created_at')
+      .select('id, path, guest_name, width, height, created_at, spy_missions(text)')
       .eq('wedding_id', wedding.id)
       .eq('removed', false)
       .order('created_at', { ascending: false })
-    if (data) setPhotos(data)
+    if (data) setPhotos(data.map(({ spy_missions, ...p }) => ({ ...p, mission: spy_missions?.text ?? null })))
+    setTick((t) => t + 1)
   }, [wedding.id])
 
   useEffect(() => {
@@ -167,6 +170,20 @@ export default function WeddingDay() {
         )}
       </section>
 
+      {access.premium && (
+        <SpyAdmin
+          weddingId={wedding.id}
+          spyOpen={wedding.spy_open}
+          dayOpen={dayOpen}
+          canManage={canManage}
+          refreshKey={tick}
+          onChanged={() => {
+            reloadWedding()
+            loadPhotos()
+          }}
+        />
+      )}
+
       <section className="day-admin-gallery">
         <div className="day-gallery-head">
           <h3>
@@ -187,7 +204,10 @@ export default function WeddingDay() {
             canRemove={() => true}
             onRemove={async (p) => {
               const err = await removePhoto(p)
-              if (!err) setPhotos((list) => list.filter((x) => x.id !== p.id))
+              if (!err) {
+                setPhotos((list) => list.filter((x) => x.id !== p.id))
+                if (p.mission) setTick((t) => t + 1) // el ranking resta sus puntos
+              }
               return err ? 'No pudimos quitar la foto.' : null
             }}
           />
