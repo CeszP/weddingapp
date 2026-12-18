@@ -29,7 +29,8 @@ export default function WeddingDay() {
   const payment = usePaymentReturn(access.premium, reloadWedding)
   const token = wedding.day_token
   const link = token ? dayLink(token) : null
-  const canManage = access.canManage
+  // Las fotos y el juego los manejan la pareja y el planner por igual (también en bodas con planner)
+  const canManage = access.role === 'couple' || access.canManage
 
   const loadPhotos = useCallback(async () => {
     const { data } = await supabase
