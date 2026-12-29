@@ -20,12 +20,26 @@ export default function DeleteWedding({ wedding, access }: { wedding: Wedding; a
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // El planner solo la borra mientras la pareja no se haya unido. Se vuelve a revisar cada vez que
+  // la boda se recarga o regresan a la pestaña (la pareja pudo unirse mientras tanto); si la
+  // consulta falla, no se muestra.
   useEffect(() => {
     if (access.role !== 'planner') return
-    supabase.rpc('wedding_people', { w: wedding.id }).then(({ data }) => {
-      setAllowed(!(data ?? []).some((p: { role: string }) => p.role === 'couple'))
-    })
-  }, [access.role, wedding.id])
+    let cancelled = false
+    const check = () =>
+      supabase.rpc('wedding_people', { w: wedding.id }).then(({ data, error }) => {
+        if (!cancelled) setAllowed(!error && !(data ?? []).some((p: { role: string }) => p.role === 'couple'))
+      })
+    check()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [access.role, wedding])
 
   if (!allowed) return null
   const matches = typed.trim().toLowerCase() === wedding.name.trim().toLowerCase()
@@ -76,7 +90,9 @@ export default function DeleteWedding({ wedding, access }: { wedding: Wedding; a
               No se puede deshacer.
             </p>
             <label>
-              <span>Para confirmar, escribe <strong>{wedding.name}</strong></span>
+              <span>
+                Para confirmar, escribe <strong>{wedding.name}</strong>
+              </span>
               <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-autofocus />
             </label>
             {error && <p className="error">{error}</p>}

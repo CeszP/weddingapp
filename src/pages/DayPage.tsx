@@ -4,8 +4,8 @@ import { useParams } from 'react-router-dom'
 import { Camera, CircleCheck, ImagePlus, Images } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatLongDate } from '../lib/dates'
-import { joinDayGuest, loadGuest, removeMyPhoto, saveGuest, uploadDayPhoto } from '../lib/day'
-import type { DayInfo, DayPhoto, Guest } from '../lib/day'
+import { joinDayGuest, loadGuest, removeMyPhoto, saveGuest, subscribeDay, uploadDayPhoto } from '../lib/day'
+import type { DayChange, DayInfo, DayPhoto, Guest } from '../lib/day'
 import PhotoGallery from '../components/PhotoGallery'
 import SpyMission from '../components/SpyMission'
 import GuestNameDialog from '../components/GuestNameDialog'
@@ -13,7 +13,7 @@ import GuestNameDialog from '../components/GuestNameDialog'
 type Filter = 'all' | 'mine' | 'missions'
 
 // /dia/:token — lo que abre el QR en las mesas: el invitado escribe su nombre (sin cuenta), sube fotos
-// y ve la galería de todos. Se actualiza sola cada rato para ver lo que van subiendo los demás.
+// y ve la galería de todos. Se actualiza en vivo con lo que van subiendo los demás.
 export default function DayPage() {
   const { token = '' } = useParams()
   const [info, setInfo] = useState<DayInfo | null | undefined>(undefined)
@@ -40,12 +40,32 @@ export default function DayPage() {
     setTick((t) => t + 1)
   }, [token, guest?.key, validToken])
 
-  useEffect(() => {
+  const loadInfo = useCallback(() => {
     if (!validToken) {
       setInfo(null)
       return
     }
     supabase.rpc('day_info', { p_token: token }).then(({ data }) => setInfo((data as DayInfo | null) ?? null))
+  }, [token, validToken])
+
+  useEffect(loadInfo, [loadInfo])
+
+  // En vivo: fotos de los demás, puntos del juego, la pareja abre o cierra las fotos o el juego,
+  // o cambia el link (entonces esta sesión se cierra al momento)
+  // Una sola suscripción por link: volver a suscribirse al mismo canal (p. ej. al escribir el nombre)
+  // puede tirar la nueva. Lo que hace cada aviso se lee de una ref, siempre al día.
+  const onChange = useRef<(what: Set<DayChange>) => void>(() => {})
+  const hasGuest = !!guest
+  useEffect(() => {
+    onChange.current = (what) => {
+      if (what.has('reset')) return setInfo(null)
+      if (what.has('info')) loadInfo()
+      if (hasGuest && (what.has('photos') || what.has('spy'))) loadPhotos()
+    }
+  })
+  useEffect(() => {
+    if (!validToken) return
+    return subscribeDay(token, (what) => onChange.current(what))
   }, [token, validToken])
 
   // Quien entró antes de que se registraran los nombres (o en otro navegador) queda registrado al volver.
@@ -62,11 +82,22 @@ export default function DayPage() {
   useEffect(() => {
     if (!info || !guest) return
     loadPhotos()
+    // Respaldo por si se perdió algún aviso en vivo (p. ej. el celular estuvo bloqueado)
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') loadPhotos()
-    }, 20000)
-    return () => clearInterval(t)
-  }, [info, guest, loadPhotos])
+    }, 60000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadInfo()
+        loadPhotos()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [info, guest, loadPhotos, loadInfo])
 
   async function upload(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
-import { Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { asGifts, asItinerary, compressImage, COVERS_BUCKET, coverUrl } from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
@@ -111,7 +111,7 @@ export default function InvitationEditor() {
   const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -143,7 +143,6 @@ export default function InvitationEditor() {
   const isPremiumTemplate = (id: TemplateId) => id !== 'clasica'
   const needsPremium = !access.premium && isPremiumTemplate(f.template) && f.template !== savedTemplate
   const set = (patch: Partial<Form>) => {
-    setSaved(false)
     setForm({ ...f, ...patch })
   }
   const field = (key: keyof Form) => ({
@@ -183,7 +182,10 @@ export default function InvitationEditor() {
     const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id)
     const unused = (files ?? []).map((o) => `${wedding.id}/${o.name}`).filter((p) => p !== f.cover_path)
     if (unused.length) await supabase.storage.from(COVERS_BUCKET).remove(unused)
-    setSaved(true)
+    // De regreso a Invitados, con el aviso de que ya se guardó
+    navigate(`/weddings/${wedding.id}/invitados`, {
+      state: { notice: 'Invitación guardada. Las familias ya ven los cambios.' },
+    })
   }
 
   if (previewing) {
@@ -220,8 +222,8 @@ export default function InvitationEditor() {
   return (
     <form className="invitation-editor" onSubmit={save}>
       <div className="page-head">
-        <Link to=".." relative="path" className="back-link">
-          ← Invitados
+        <Link to=".." relative="path" className="button-link secondary-link btn-icon">
+          <ArrowLeft size={18} aria-hidden /> Invitados
         </Link>
         <button type="button" className="secondary btn-icon" onClick={() => setPreviewing(true)}>
           <Eye size={18} /> Vista previa
@@ -478,7 +480,6 @@ export default function InvitationEditor() {
 
       <div className="editor-foot">
         {error && <p className="error">{error}</p>}
-        {saved && <p className="info">Guardado. Las familias ya ven estos cambios en su invitación.</p>}
         <button type="submit" disabled={saving || uploading}>
           {saving ? 'Guardando...' : 'Guardar invitación'}
         </button>

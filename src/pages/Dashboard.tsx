@@ -33,6 +33,9 @@ type Totals = {
   covered: number
   paidByCouple: number
   paidByThirdParty: number
+  /** Lo que la pareja adelantó de la parte de terceros (y al revés) */
+  coupleAdvance: number
+  thirdAdvance: number
   pendingCouple: number
   pendingThirdParty: number
 }
@@ -41,7 +44,7 @@ type Totals = {
 type PlannerTotals = { items: number; contracted: number; collected: number; pending: number; cost: number | null }
 
 export default function Dashboard() {
-  const { wedding, access, reloadWedding, requests } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadWedding, requests, live } = useOutletContext<WeddingContext>()
   const pendingRequests = requests.filter((r) => r.status === 'pending').length
   const planner = access.role === 'planner'
   const [totals, setTotals] = useState<Totals | null>(null)
@@ -129,16 +132,22 @@ export default function Dashboard() {
           const covered = row.covered ?? 0
           const paidByCouple = row.paid_by_couple ?? 0
           const paidByThirdParty = row.paid_by_third_party ?? 0
+          // Si uno pagó de más en un gasto (p. ej. la pareja apartó la misa que cubren los padrinos),
+          // ese adelanto se descuenta de lo que le falta al otro en ese mismo gasto
+          const coupleAdvance = Math.max(paidByCouple - coupleShare, 0)
+          const thirdAdvance = Math.max(paidByThirdParty - covered, 0)
           return {
             cost: acc.cost + (row.total ?? 0),
             coupleShare: acc.coupleShare + coupleShare,
             covered: acc.covered + covered,
             paidByCouple: acc.paidByCouple + paidByCouple,
             paidByThirdParty: acc.paidByThirdParty + paidByThirdParty,
+            coupleAdvance: acc.coupleAdvance + Math.min(coupleAdvance, Math.max(covered - paidByThirdParty, 0)),
+            thirdAdvance: acc.thirdAdvance + Math.min(thirdAdvance, Math.max(coupleShare - paidByCouple, 0)),
             // Pendiente se suma gasto por gasto: si un gasto quedó sobrepagado,
             // ese sobrante no debe tapar lo que falta pagar de otro gasto.
-            pendingCouple: acc.pendingCouple + Math.max(coupleShare - paidByCouple, 0),
-            pendingThirdParty: acc.pendingThirdParty + Math.max(covered - paidByThirdParty, 0),
+            pendingCouple: acc.pendingCouple + Math.max(coupleShare - paidByCouple - thirdAdvance, 0),
+            pendingThirdParty: acc.pendingThirdParty + Math.max(covered - paidByThirdParty - coupleAdvance, 0),
           }
         },
         {
@@ -147,6 +156,8 @@ export default function Dashboard() {
           covered: 0,
           paidByCouple: 0,
           paidByThirdParty: 0,
+          coupleAdvance: 0,
+          thirdAdvance: 0,
           pendingCouple: 0,
           pendingThirdParty: 0,
         },
@@ -162,12 +173,21 @@ export default function Dashboard() {
       clearTimeout(timer)
       timer = setTimeout(load, 300)
     }
+    // Con base en pases o confirmados, la base ya recalculó los invitados: se vuelve a leer la boda
+    // (eso vuelve a disparar esta carga con los totales nuevos)
+    const onGuests = () => {
+      if (wedding.guest_basis === 'estimate') refresh()
+      else {
+        clearTimeout(timer)
+        timer = setTimeout(reloadWedding, 300)
+      }
+    }
     const channel = supabase
       .channel(`dashboard-${wedding.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'guest_groups', filter: `wedding_id=eq.${wedding.id}` },
-        refresh,
+        onGuests,
       )
       .subscribe()
     const onVisible = () => {
@@ -180,7 +200,7 @@ export default function Dashboard() {
       document.removeEventListener('visibilitychange', onVisible)
       supabase.removeChannel(channel)
     }
-  }, [wedding, planner])
+  }, [wedding, planner, live])
 
   if (error) return <p className="error">{error}</p>
   if (!totals) return <p className="page-loading">Calculando...</p>
@@ -194,8 +214,8 @@ export default function Dashboard() {
   const days = wedding.event_date ? daysUntil(wedding.event_date) : null
   const next = upcoming[0] // ya vienen ordenados por fecha: el primero es el más urgente
 
-  async function applyEstimate(n: number) {
-    const { error } = await supabase.from('weddings').update({ guest_estimate: n }).eq('id', wedding.id)
+  async function applyBasis(basis: GuestBasis, manual?: number) {
+    const { error } = await supabase.rpc('set_guest_basis', { w: wedding.id, basis, manual })
     if (error) setError(error.message)
     else reloadWedding() // la boda nueva vuelve a disparar la carga: los totales se recalculan
   }
@@ -246,6 +266,7 @@ export default function Dashboard() {
 
       {planner && plannerTotals && (
         <>
+          <h2 className="section-title">Dinero</h2>
           <PlannerCard totals={plannerTotals} weddingId={wedding.id} money={money} asPlanner />
           {sharedBudget !== null && (
             <section className="card">
@@ -277,6 +298,7 @@ export default function Dashboard() {
 
       {!planner && (
         <>
+          <h2 className="section-title">Dinero</h2>
           <section className="card">
             <header className="card-head">
               <div className="icon-bubble icon-gold">
@@ -353,8 +375,9 @@ export default function Dashboard() {
                   title="La pareja"
                   caption="Su parte de los gastos"
                   pending={totals.pendingCouple}
-                  paid={totals.paidByCouple}
+                  paid={totals.paidByCouple - totals.coupleAdvance + totals.thirdAdvance}
                   share={totals.coupleShare}
+                  advance={totals.thirdAdvance > 0 ? `Terceros adelantaron ${money(totals.thirdAdvance)}` : undefined}
                   money={money}
                 />
                 {totals.covered > 0 && (
@@ -364,8 +387,9 @@ export default function Dashboard() {
                     title="Terceros"
                     caption="Lo que prometieron padrinos y familia"
                     pending={totals.pendingThirdParty}
-                    paid={totals.paidByThirdParty}
+                    paid={totals.paidByThirdParty - totals.thirdAdvance + totals.coupleAdvance}
                     share={totals.covered}
+                    advance={totals.coupleAdvance > 0 ? `La pareja adelantó ${money(totals.coupleAdvance)}` : undefined}
                     money={money}
                   />
                 )}
@@ -420,17 +444,23 @@ export default function Dashboard() {
         </>
       )}
 
-      {guests && guests.passes > 0 && (
+      {((guests && (guests.passes > 0 || access.canManage)) || wedding.planner_id) && (
+        <h2 className="section-title">{wedding.planner_id ? 'Invitados y cierres' : 'Invitados'}</h2>
+      )}
+      {guests && (guests.passes > 0 || access.canManage) && (
         <GuestsCard
           guests={guests}
           estimate={wedding.guest_estimate}
+          basis={wedding.guest_basis as GuestBasis}
+          manual={wedding.guest_manual}
           weddingId={wedding.id}
-          onEstimateChange={access.canManage ? applyEstimate : undefined}
+          onBasisChange={access.canManage ? applyBasis : undefined}
         />
       )}
 
       <LocksCard />
 
+      {!planner && trip && <h2 className="section-title">Luna de miel</h2>}
       {!planner && trip && <HoneymoonCard trip={trip} wedding={wedding} money={money} />}
 
       <Modal open={editingBudget} onClose={() => setEditingBudget(false)} title="Presupuesto de la pareja">
@@ -503,19 +533,42 @@ function HoneymoonCard(props: { trip: TripStats; wedding: WeddingContext['weddin
 
 type GuestStats = { passes: number; confirmed: number; declined: number; waiting: number }
 
+type GuestBasis = 'estimate' | 'passes' | 'confirmed'
+
 function GuestsCard(props: {
   guests: GuestStats
   estimate: number | null
+  basis: GuestBasis
+  manual: number | null
   weddingId: string
   /** Solo quien organiza cambia con cuántos invitados se calcula */
-  onEstimateChange?: (n: number) => void
+  onBasisChange?: (basis: GuestBasis, manual?: number) => Promise<void>
 }) {
-  const { guests, estimate, weddingId, onEstimateChange } = props
-  // La pareja decide con qué número se calculan los gastos por invitado
-  const options = [
-    { n: guests.confirmed, label: 'confirmados' },
-    { n: guests.passes, label: 'pases' },
-  ].filter((o) => o.n > 0 && o.n !== estimate)
+  const { guests, estimate, basis, manual, weddingId, onBasisChange } = props
+  const [editing, setEditing] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [saving, setSaving] = useState(false)
+  // La base elegida se queda fija: con pases o confirmados el número se actualiza solo
+  const options: { basis: GuestBasis; label: string; n: number | null }[] = [
+    { basis: 'estimate', label: 'Mi estimado', n: manual },
+    { basis: 'passes', label: 'Pases', n: guests.passes },
+    { basis: 'confirmed', label: 'Confirmados', n: guests.confirmed },
+  ]
+
+  async function choose(b: GuestBasis, n?: number) {
+    if (!onBasisChange) return
+    setSaving(true)
+    await onBasisChange(b, n)
+    setSaving(false)
+    setEditing(false)
+  }
+
+  function saveManual(e: FormEvent) {
+    e.preventDefault()
+    const n = Math.floor(Number(typed))
+    if (typed.trim() === '' || !Number.isFinite(n) || n < 0) return
+    choose('estimate', n)
+  }
 
   return (
     <section className="card">
@@ -527,32 +580,84 @@ function GuestsCard(props: {
           <h3>Invitados</h3>
           <p className="card-caption">Confirmaciones de las familias</p>
         </div>
-        <strong className="card-figure">
-          {guests.confirmed} <span className="card-figure-of">de {guests.passes}</span>
-        </strong>
+        {guests.passes > 0 && (
+          <strong className="card-figure">
+            {guests.confirmed} <span className="card-figure-of">de {guests.passes}</span>
+          </strong>
+        )}
       </header>
-      <Meter value={guests.confirmed} max={guests.passes} tone="third" />
+      {guests.passes > 0 && <Meter value={guests.confirmed} max={guests.passes} tone="third" />}
       <div className="card-foot">
-        <span>
-          Van <strong>{guests.confirmed}</strong> · No van <strong>{guests.declined}</strong> · Sin respuesta{' '}
-          <strong>{guests.waiting}</strong>
-        </span>
+        {guests.passes > 0 ? (
+          <span>
+            Van <strong>{guests.confirmed}</strong> · No van <strong>{guests.declined}</strong> · Sin respuesta{' '}
+            <strong>{guests.waiting}</strong>
+          </span>
+        ) : (
+          <span>Aún no agregan familias.</span>
+        )}
         <Link to={`/weddings/${weddingId}/invitados`} className="card-link">
           Ver invitados →
         </Link>
       </div>
-      {onEstimateChange && options.length > 0 && (
-        <div className="estimate-row">
-          <span>
-            Los gastos por invitado se calculan con <strong>{estimate ?? 0}</strong> invitados.
-          </span>
-          <div className="inline-actions">
+      {onBasisChange && (
+        <div className="estimate-box">
+          <p>
+            Los gastos por invitado se calculan con <strong>{estimate ?? 0}</strong> invitados
+            {basis === 'passes' && ', y se actualiza solo al cambiar los pases'}
+            {basis === 'confirmed' && ', y se actualiza solo cuando confirman'}.
+          </p>
+          <div className="segmented" role="group" aria-label="Con cuántos invitados se calcula">
             {options.map((o) => (
-              <button key={o.label} type="button" className="secondary" onClick={() => onEstimateChange(o.n)}>
-                Usar {o.n} {o.label}
+              <button
+                key={o.basis}
+                type="button"
+                className={basis === o.basis ? 'active' : ''}
+                aria-pressed={basis === o.basis}
+                disabled={saving}
+                onClick={() => {
+                  if (o.basis === 'estimate' && manual == null) {
+                    setTyped(estimate ? String(estimate) : '')
+                    setEditing(true)
+                  } else if (basis !== o.basis) choose(o.basis)
+                }}
+              >
+                {o.label}
+                <span className="segmented-count">{o.n ?? '—'}</span>
               </button>
             ))}
           </div>
+          {editing ? (
+            <form className="estimate-edit" onSubmit={saveManual}>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                aria-label="Invitados estimados"
+                autoFocus
+              />
+              <button type="submit" disabled={saving || typed.trim() === ''}>
+                Guardar
+              </button>
+              <button type="button" className="secondary" onClick={() => setEditing(false)}>
+                Cancelar
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setTyped(manual != null ? String(manual) : '')
+                setEditing(true)
+              }}
+            >
+              <Pencil size={14} aria-hidden /> Cambiar mi estimado
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -632,9 +737,11 @@ function PayerCard(props: {
   pending: number
   paid: number
   share: number
+  /** Parte de lo pagado que puso el otro (p. ej. "La pareja adelantó $1,000") */
+  advance?: string
   money: (n: number) => string
 }) {
-  const { icon, tone, title, caption, pending, paid, share, money } = props
+  const { icon, tone, title, caption, pending, paid, share, advance, money } = props
   return (
     <section className="card">
       <header className="card-head">
@@ -652,6 +759,7 @@ function PayerCard(props: {
       <div className="card-foot">
         <span>
           Pagado <strong>{money(paid)}</strong> de {money(share)}
+          {advance && <small className="payer-advance">{advance}</small>}
         </span>
         {share > 0 && pending === 0 && (
           <span className="status status-ok">

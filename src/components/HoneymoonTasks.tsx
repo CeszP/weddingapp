@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { useOutletContext } from 'react-router-dom'
+import { Check, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { daysUntil, formatDate } from '../lib/dates'
 import type { Database } from '../lib/database.types'
 import Modal from './Modal'
+import type { WeddingContext } from '../pages/WeddingLayout'
 
 type Task = Database['public']['Tables']['honeymoon_tasks']['Row']
 
@@ -28,6 +30,9 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
   const [editTitle, setEditTitle] = useState('')
   const [editDue, setEditDue] = useState('')
   const [saving, setSaving] = useState(false)
+  // El último que se borró desde la lista, para poder deshacerlo
+  const [removed, setRemoved] = useState<Task | null>(null)
+  const { live } = useOutletContext<WeddingContext>()
 
   const fetchTasks = useCallback(
     () => supabase.from('honeymoon_tasks').select('*').eq('wedding_id', weddingId),
@@ -45,7 +50,7 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
     return () => {
       cancelled = true
     }
-  }, [fetchTasks])
+  }, [fetchTasks, live])
 
   async function reload() {
     const { data, error } = await fetchTasks()
@@ -108,6 +113,27 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
     reload()
   }
 
+  // Borrar desde la lista, sin abrir el pendiente; se puede deshacer
+  async function removeTask(t: Task) {
+    setError(null)
+    setTasks((all) => all.filter((x) => x.id !== t.id))
+    const { error } = await supabase.from('honeymoon_tasks').delete().eq('id', t.id)
+    if (error) {
+      setError(error.message)
+      return reload()
+    }
+    setRemoved(t)
+  }
+
+  async function undoRemove() {
+    if (!removed) return
+    const t = removed
+    setRemoved(null)
+    const { error } = await supabase.from('honeymoon_tasks').insert(t)
+    if (error) setError(error.message)
+    reload()
+  }
+
   const done = tasks.filter((t) => t.done_at).length
 
   return (
@@ -121,7 +147,9 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
         )}
       </div>
 
-      {loaded && tasks.length === 0 && <p className="empty-hint">Nada pendiente. Agrega lo que no se les debe olvidar.</p>}
+      {loaded && tasks.length === 0 && (
+        <p className="empty-hint">Nada pendiente. Agrega lo que no se les debe olvidar.</p>
+      )}
 
       <ul className="task-list">
         {sortTasks(tasks).map((t) => {
@@ -147,6 +175,15 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
                   </span>
                 )}
               </button>
+              <button
+                type="button"
+                className="icon-btn task-remove"
+                onClick={() => removeTask(t)}
+                aria-label={`Borrar el pendiente "${t.title}"`}
+                title="Borrar pendiente"
+              >
+                <Trash2 size={16} />
+              </button>
             </li>
           )
         })}
@@ -164,6 +201,14 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
           <Plus size={18} />
         </button>
       </form>
+      {removed && (
+        <p className="undo-bar" role="status">
+          Borraste “{removed.title}”.
+          <button type="button" className="link" onClick={undoRemove}>
+            Deshacer
+          </button>
+        </p>
+      )}
       {error && !editing && <p className="error">{error}</p>}
 
       <Modal open={editing !== null} onClose={() => setEditing(null)} title="Editar pendiente">
@@ -181,7 +226,7 @@ export default function HoneymoonTasks({ weddingId }: { weddingId: string }) {
           </div>
           <footer className="modal-foot">
             <button type="button" className="link danger-link" onClick={remove} disabled={saving}>
-              Borrar
+              Borrar pendiente
             </button>
             <button type="button" className="secondary" onClick={() => setEditing(null)}>
               Cancelar

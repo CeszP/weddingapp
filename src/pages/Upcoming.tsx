@@ -7,12 +7,13 @@ import { formatMoney } from '../lib/money'
 import { dateParts, daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
 import type { PayerType, UpcomingRow } from '../lib/upcoming'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { LocksCard } from '../components/Locks'
 import type { WeddingContext } from './WeddingLayout'
 
 type Filter = 'all' | PayerType
 
 export default function Upcoming() {
-  const { wedding, access } = useOutletContext<WeddingContext>()
+  const { wedding, access, live } = useOutletContext<WeddingContext>()
   // Cada lado registra los pagos de sus propios gastos (la base no deja tocar los del otro)
   const canMark = (r: UpcomingRow) => !r.owner || r.owner === access.role
   const [rows, setRows] = useState<UpcomingRow[]>([])
@@ -29,7 +30,7 @@ export default function Upcoming() {
       if (error) setError(error)
       else setRows(rows)
     })
-  }, [wedding, reloadKey])
+  }, [wedding, reloadKey, live])
 
   function askMarkPaid(row: UpcomingRow) {
     setError(null)
@@ -72,6 +73,9 @@ export default function Upcoming() {
   return (
     <div className="upcoming-page">
       {error && !confirming && <p className="error">{error}</p>}
+
+      {/* Con planner: las fechas de cierre también son fechas límite */}
+      <LocksCard />
 
       <ConfirmDialog
         open={confirming !== null}

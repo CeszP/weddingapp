@@ -58,18 +58,21 @@ export async function uploadDocument(
   }
 }
 
-// Abre el archivo en otra pestaña con un link que dura 5 minutos. La pestaña se abre antes
-// de pedir el link: si se abre después de esperar, Safari la bloquea.
-export async function openDocument(a: Attachment) {
-  const win = window.open('', '_blank')
-  const { data, error } = await supabase.storage.from(DOCS_BUCKET).createSignedUrl(a.path, 300)
-  if (error || !data) {
-    win?.close()
-    return error?.message ?? 'No se pudo abrir el archivo.'
-  }
-  if (win) win.location.href = data.signedUrl
-  else window.location.href = data.signedUrl
+// Abre el archivo dentro de la app (visor en ventana), sin salir del sitio. El visor vive en el
+// layout de la boda y escucha este evento; pide su propio link temporal.
+export const VIEW_DOC_EVENT = 'lazo:view-document'
+
+export async function openDocument(a: Attachment): Promise<string | null> {
+  window.dispatchEvent(new CustomEvent<Attachment>(VIEW_DOC_EVENT, { detail: a }))
   return null
+}
+
+/** Link temporal (5 minutos) para ver o descargar el archivo */
+export async function documentUrl(a: Attachment, download = false) {
+  const { data, error } = await supabase.storage
+    .from(DOCS_BUCKET)
+    .createSignedUrl(a.path, 300, download ? { download: a.name } : undefined)
+  return error || !data ? null : data.signedUrl
 }
 
 // Borra los archivos y sus registros

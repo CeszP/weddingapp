@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useLocation, useOutletContext } from 'react-router-dom'
 import { Check, Copy, ExternalLink, Mail, Pencil, Plus, Search, Send, StickyNote, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { fetchGroups, groupStatus, invitationUrl, statusBadge, statusLabel, whatsappLink } from '../lib/guests'
@@ -9,6 +9,7 @@ import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { LockBanner, useAreaReadOnly } from '../components/Locks'
 import { lockErrorMessage } from '../lib/locks'
+import CategoryField from '../components/CategoryField'
 import type { WeddingContext } from './WeddingLayout'
 
 type Filter = 'all' | 'pending' | 'attending' | 'declined'
@@ -26,7 +27,10 @@ const filterOf: Record<GroupStatus, Filter> = {
 }
 
 export default function Guests() {
-  const { wedding } = useOutletContext<WeddingContext>()
+  const { wedding, live } = useOutletContext<WeddingContext>()
+  // Aviso al volver de editar la invitación
+  const location = useLocation()
+  const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null)
   // Invitados cerrados: la pareja solo consulta y manda invitaciones; los cambios se piden
   const readOnly = useAreaReadOnly('guests')
   const [groups, setGroups] = useState<GroupWithGuests[]>([])
@@ -60,7 +64,7 @@ export default function Guests() {
     return () => {
       cancelled = true
     }
-  }, [wedding.id, apply])
+  }, [wedding.id, apply, live])
 
   // En vivo: cuando una familia confirma (o la otra persona edita), se vuelve a leer la lista.
   // También al regresar a la pestaña, por si el celular cortó la conexión en segundo plano.
@@ -247,6 +251,14 @@ export default function Guests() {
   return (
     <div className="guests-page">
       <LockBanner area="guests" />
+      {notice && (
+        <p className="success-bar" role="status">
+          {notice}
+          <button type="button" className="link" onClick={() => setNotice(null)}>
+            Cerrar
+          </button>
+        </p>
+      )}
       {groups.length > 0 && (
         <div className="page-head">
           <p className="page-summary">
@@ -443,20 +455,13 @@ export default function Guests() {
                   autoComplete="off"
                 />
               </label>
-              <label className="span-2">
-                Categoría
-                <input
-                  value={input.category}
-                  onChange={(e) => setInput({ ...input, category: e.target.value })}
-                  placeholder="Familia, amigos, trabajo..."
-                  list="guest-categories"
-                />
-                <datalist id="guest-categories">
-                  {categories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </label>
+              <CategoryField
+                className="span-2"
+                value={input.category}
+                onChange={(category) => setInput({ ...input, category })}
+                existing={categories}
+                placeholder="Familia, amigos, trabajo..."
+              />
             </div>
 
             <fieldset>

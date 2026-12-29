@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Briefcase, CalendarHeart, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/useAuth'
@@ -41,6 +41,9 @@ function countdownLabel(eventDate: string | null) {
 export default function Weddings() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  // Aviso al llegar de una boda a la que ya no tienen acceso
+  const location = useLocation()
+  const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null)
   const [weddings, setWeddings] = useState<WeddingCard[]>([])
   const [business, setBusiness] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -202,6 +205,12 @@ export default function Weddings() {
           <p className="wedding-subline">
             <Briefcase size={14} aria-hidden /> {business}
             {plannerCount > 0 && ` · ${plannerCount} ${plannerCount === 1 ? 'boda organizas' : 'bodas organizas'}`}
+            {/* Sin bodas de clientes (sin el resumen, que ya trae el botón), los paquetes siguen a la mano */}
+            {!portfolio && (
+              <Link to="/paquetes" className="subline-link">
+                Tus paquetes →
+              </Link>
+            )}
           </p>
         )}
       </header>
@@ -209,6 +218,14 @@ export default function Weddings() {
       <main className="app-main">
         {loading && <p className="page-loading">Cargando...</p>}
         {error && !showCreate && !showPlanner && <p className="error">{error}</p>}
+        {notice && (
+          <p className="notice-bar" role="status">
+            {notice}
+            <button type="button" className="link" onClick={() => setNotice(null)}>
+              Entendido
+            </button>
+          </p>
+        )}
         <PaymentBanner state={payment.state} done="Tu suscripción ya está activa." onDismiss={payment.dismiss} />
         {isPlanner && quota && <PlannerPlan quota={quota} subscription={subscription} />}
 

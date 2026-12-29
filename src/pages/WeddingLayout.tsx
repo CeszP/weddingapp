@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { Briefcase, UserPlus } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Briefcase, UserCheck, Users } from 'lucide-react'
 import AccountMenu from '../components/AccountMenu'
 import PeopleDialog from '../components/PeopleDialog'
+import DocumentViewer from '../components/DocumentViewer'
 import { useAuth } from '../lib/useAuth'
 import { loadWedding } from '../lib/roles'
 import type { Access, Wedding } from '../lib/roles'
@@ -20,9 +21,25 @@ export type WeddingContext = {
   /** Solicitudes de cambio (solo bodas con planner), al día en vivo */
   requests: ChangeRequest[]
   reloadRequests: () => void
+  /** Sube cuando otra persona cambia algo de la boda: las pantallas lo ponen en sus dependencias */
+  live: number
 }
 
 const noRequests: ChangeRequest[] = []
+
+// Tablas que, al cambiar, hacen que la pantalla abierta vuelva a pedir sus datos
+const liveTables = [
+  'budget_items',
+  'payments',
+  'attachments',
+  'planner_item_costs',
+  'guest_groups',
+  'guests',
+  'seating_tables',
+  'menu_options',
+  'invitation_details',
+  'honeymoon_tasks',
+]
 
 export default function WeddingLayout() {
   const { weddingId } = useParams<{ weddingId: string }>()
@@ -36,6 +53,7 @@ export default function WeddingLayout() {
   const [version, setVersion] = useState(0)
   const reloadWedding = () => setVersion((v) => v + 1)
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const navRef = useRef<HTMLElement>(null)
   const [requests, setRequests] = useState<ChangeRequest[]>([])
   const hasPlanner = !!data?.wedding.planner_id
@@ -77,6 +95,56 @@ export default function WeddingLayout() {
     }
   }, [weddingId, hasPlanner, reloadRequests])
 
+  // En vivo: lo que cambie la otra persona (o el planner) se ve sin recargar.
+  // - La boda, sus datos privados, los cierres y quién participa: se vuelve a leer la boda.
+  // - Gastos, pagos, invitados, mesas, etc.: sube 'live' y cada pantalla vuelve a pedir sus datos.
+  // Realtime respeta RLS: cada quien solo recibe cambios de lo que ya puede ver.
+  const [live, setLive] = useState(0)
+  useEffect(() => {
+    if (!weddingId) return
+    let weddingTimer: ReturnType<typeof setTimeout> | undefined
+    let liveTimer: ReturnType<typeof setTimeout> | undefined
+    const reloadAll = () => {
+      clearTimeout(weddingTimer)
+      weddingTimer = setTimeout(() => setVersion((v) => v + 1), 400)
+    }
+    const bump = () => {
+      clearTimeout(liveTimer)
+      liveTimer = setTimeout(() => setLive((v) => v + 1), 400)
+    }
+    const channel = supabase
+      .channel(`wedding-${weddingId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'weddings', filter: `id=eq.${weddingId}` },
+        reloadAll,
+      )
+    for (const table of ['wedding_private', 'wedding_locks', 'wedding_members'])
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter: `wedding_id=eq.${weddingId}` },
+        reloadAll,
+      )
+    for (const table of liveTables)
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter: `wedding_id=eq.${weddingId}` },
+        bump,
+      )
+    channel.subscribe()
+    // Al regresar a la pestaña (el celular estuvo bloqueado y se pudo perder algún aviso)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') bump()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(weddingTimer)
+      clearTimeout(liveTimer)
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel)
+    }
+  }, [weddingId])
+
   useEffect(() => {
     if (searchParams.get('invitar') === '1') setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
@@ -87,13 +155,15 @@ export default function WeddingLayout() {
     let cancelled = false
     loadWedding(weddingId, user.id).then((res) => {
       if (cancelled) return
-      if ('error' in res) setError(res.error)
+      // Sin acceso (p. ej. la pareja quitó al planner): de vuelta a sus bodas, con aviso
+      if ('error' in res && res.noAccess) navigate('/weddings', { replace: true, state: { notice: res.error } })
+      else if ('error' in res) setError(res.error)
       else setData(res)
     })
     return () => {
       cancelled = true
     }
-  }, [weddingId, user, version])
+  }, [weddingId, user, version, navigate])
 
   // En celular las pestañas se deslizan: la activa siempre queda a la vista
   useEffect(() => {
@@ -123,11 +193,22 @@ export default function WeddingLayout() {
                 {access.role === 'planner'
                   ? `La organizas como ${access.plannerName}`
                   : `Organiza ${access.plannerName}`}
+                {/* El planner ve si la pareja ya entró (se actualiza en vivo al unirse) */}
+                {access.role === 'planner' &&
+                  (access.coupleJoined ? (
+                    <span className="badge badge-paid">
+                      <UserCheck size={12} aria-hidden /> La pareja ya se unió
+                    </span>
+                  ) : (
+                    <button type="button" className="badge badge-pending badge-btn" onClick={() => setShowPeople(true)}>
+                      Falta la pareja · Invitar
+                    </button>
+                  ))}
               </p>
             )}
           </div>
           <button type="button" className="secondary btn-icon" onClick={() => setShowPeople(true)}>
-            <UserPlus size={16} /> Compartir
+            <Users size={16} /> Personas
           </button>
         </div>
         <nav ref={navRef}>
@@ -166,10 +247,14 @@ export default function WeddingLayout() {
               locks,
               requests: hasPlanner ? requests : noRequests,
               reloadRequests,
+              live,
             } satisfies WeddingContext
           }
         />
       </main>
+
+      {/* Contratos y recibos se abren aquí mismo, sin salir de la app */}
+      <DocumentViewer />
 
       <PeopleDialog
         open={showPeople}

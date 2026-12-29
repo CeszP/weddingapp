@@ -43,7 +43,7 @@ async function fetchBanquet(weddingId: string) {
 
 // /banquete — menú de la boda, lo que eligió cada invitado, alergias y conteo por mesa para el salón
 export default function Banquet() {
-  const { wedding, access, reloadRequests, requests, reloadWedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, reloadRequests, requests, reloadWedding, live } = useOutletContext<WeddingContext>()
   const readOnly = useAreaReadOnly('menu')
   const [menu, setMenu] = useState<MenuOption[]>([])
   const [groups, setGroups] = useState<GroupWithGuests[]>([])
@@ -82,7 +82,7 @@ export default function Banquet() {
     return () => {
       cancelled = true
     }
-  }, [wedding.id, apply, approvedCount])
+  }, [wedding.id, apply, approvedCount, live])
 
   // En vivo: cuando una familia confirma y elige platillo
   useEffect(() => {

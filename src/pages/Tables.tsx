@@ -42,7 +42,7 @@ function peopleText(f: FamilyAtTable) {
 const UNSEATED_PREVIEW = 8
 
 export default function Tables() {
-  const { wedding } = useOutletContext<WeddingContext>()
+  const { wedding, live } = useOutletContext<WeddingContext>()
   // Mesas cerradas: la pareja consulta e imprime; los cambios se piden
   const readOnly = useAreaReadOnly('tables')
   const [tables, setTables] = useState<SeatingTable[]>([])
@@ -87,7 +87,7 @@ export default function Tables() {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [wedding.id, apply])
+  }, [wedding.id, apply, live])
 
   const plan = useMemo(() => buildPlan(tables, groups), [tables, groups])
   const filling = plan.tables.find((p) => p.table.id === fillingId) ?? null

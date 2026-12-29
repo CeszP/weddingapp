@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { Camera, CircleCheck, Shuffle, Target, Trophy } from 'lucide-react'
+import { Camera, CircleCheck, ImagePlus, Shuffle, Target, Trophy } from 'lucide-react'
 import { LEVELS, dayErrorMessage, loadSpyState, pointsLabel, uploadDayPhoto } from '../lib/day'
 import type { Guest, SpyState } from '../lib/day'
 
@@ -23,6 +23,7 @@ export default function SpyMission({
   const [busy, setBusy] = useState<'upload' | 'skip' | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(
     async (skip = false) => {
@@ -80,17 +81,29 @@ export default function SpyMission({
           <p className="spy-level">
             {LEVELS[mission.points]} · vale {pointsLabel(mission.points)}
           </p>
+          {/* La prueba se toma en el momento o se elige del álbum */}
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={prove} />
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={prove} />
-          <div className="spy-actions">
-            <button type="button" className="spy-do" onClick={() => fileRef.current?.click()} disabled={!!busy}>
-              <Camera size={20} aria-hidden /> {busy === 'upload' ? 'Subiendo prueba...' : 'Cumplir misión'}
-            </button>
-            {state.skips_left > 0 && (
-              <button type="button" className="spy-skip" onClick={skip} disabled={!!busy}>
-                <Shuffle size={16} aria-hidden /> {busy === 'skip' ? 'Buscando...' : `Cambiar (${state.skips_left})`}
+          {busy === 'upload' ? (
+            <p className="spy-uploading" role="status">
+              Subiendo tu prueba...
+            </p>
+          ) : (
+            <div className="spy-actions" role="group" aria-label="Cumplir misión">
+              <button type="button" className="spy-do" onClick={() => cameraRef.current?.click()} disabled={!!busy}>
+                <Camera size={20} aria-hidden /> Tomar foto
               </button>
-            )}
-          </div>
+              <button type="button" className="spy-album" onClick={() => fileRef.current?.click()} disabled={!!busy}>
+                <ImagePlus size={18} aria-hidden /> Del álbum
+              </button>
+            </div>
+          )}
+          {state.skips_left > 0 && (
+            <button type="button" className="spy-skip" onClick={skip} disabled={!!busy}>
+              <Shuffle size={16} aria-hidden />{' '}
+              {busy === 'skip' ? 'Buscando otra misión...' : `No puedo con esta, cambiarla (${state.skips_left})`}
+            </button>
+          )}
           <p className="spy-hint">Que nadie se entere. La foto de prueba se suma a la galería con tu misión.</p>
         </>
       ) : (

@@ -152,6 +152,7 @@ export default function PlannerPortfolio({ weddings, onNew }: { weddings: Portfo
         </div>
       </div>
 
+      <h2 className="section-title">Resumen</h2>
       <div className="portfolio-stats">
         <div className="portfolio-stat">
           <span>Por cobrar</span>
@@ -191,6 +192,7 @@ export default function PlannerPortfolio({ weddings, onNew }: { weddings: Portfo
       </div>
       {mixed && <p className="field-hint">Los totales solo suman las bodas en {currency}.</p>}
 
+      <h2 className="section-title">Cobros y pendientes</h2>
       <div className="portfolio-row">
         <section className="card">
           <header className="card-head">
@@ -260,6 +262,11 @@ export default function PlannerPortfolio({ weddings, onNew }: { weddings: Portfo
       </div>
 
       {active.length > 0 && (
+        <h2 className="section-title">
+          {active.length === 1 ? 'Tu boda en curso' : `Tus ${active.length} bodas en curso`}
+        </h2>
+      )}
+      {active.length > 0 && (
         <ul className="portfolio-grid">
           {active.map((w) => (
             <PortfolioCard key={w.id} w={w} />
@@ -298,17 +305,19 @@ function PortfolioCard({ w }: { w: PortfolioWedding }) {
         <span className="wedding-card-date">
           {w.event_date ? formatLongDate(w.event_date) : 'Fecha por definir'} · {countdown(w.event_date)}
         </span>
-        {(!w.coupleJoined || w.requests > 0 || w.overdue > 0) && (
-          <span className="portfolio-badges">
-            {!w.coupleJoined && <span className="badge badge-pending">Falta la pareja</span>}
-            {w.requests > 0 && (
-              <span className="badge badge-pending">
-                {w.requests} {w.requests === 1 ? 'solicitud' : 'solicitudes'}
-              </span>
-            )}
-            {w.overdue > 0 && <span className="badge badge-overdue">{money(w.overdue)} vencido</span>}
-          </span>
-        )}
+        <span className="portfolio-badges">
+          {w.coupleJoined ? (
+            <span className="badge badge-paid">Pareja unida</span>
+          ) : (
+            <span className="badge badge-pending">Falta la pareja</span>
+          )}
+          {w.requests > 0 && (
+            <span className="badge badge-pending">
+              {w.requests} {w.requests === 1 ? 'solicitud' : 'solicitudes'}
+            </span>
+          )}
+          {w.overdue > 0 && <span className="badge badge-overdue">{money(w.overdue)} vencido</span>}
+        </span>
         {w.services > 0 ? (
           <span className="portfolio-money">
             <span className="progress" role="img" aria-label={`Cobrado ${pct}%`}>

@@ -1426,7 +1426,6 @@ button.danger:hover {
   }
 }
 
-
 /* Upcoming */
 .upcoming-list {
   list-style: none;
@@ -1885,11 +1884,10 @@ button.add-row:hover {
   color: var(--text);
 }
 
-.estimate-row {
+.estimate-box {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
@@ -1897,14 +1895,55 @@ button.add-row:hover {
   color: var(--text);
 }
 
-.estimate-row strong {
+.estimate-box p {
+  margin: 0;
+}
+
+.estimate-box strong {
   color: var(--text-h);
 }
 
-.estimate-row button.secondary {
-  height: 36px;
-  font-size: 14px;
-  align-self: auto;
+.estimate-box .segmented {
+  align-self: stretch;
+}
+
+.estimate-box .segmented button {
+  height: auto;
+  min-height: 44px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  font-size: 13px;
+}
+
+.segmented-count {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.estimate-box .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.estimate-edit {
+  display: flex;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.estimate-edit input {
+  flex: 1;
+  min-width: 0;
+}
+
+.estimate-edit button {
+  height: 40px;
 }
 
 /* Editor de la invitación */
@@ -3899,7 +3938,7 @@ button.table-family:disabled {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin: 6px 0 4px 36px;
+  margin: 6px 0 4px;
 }
 
 .rsvp-menu:has(> label:only-child) {
@@ -3919,7 +3958,6 @@ button.table-family:disabled {
 @media (max-width: 520px) {
   .rsvp-menu {
     grid-template-columns: 1fr;
-    margin-left: 12px;
   }
 }
 
@@ -4897,9 +4935,32 @@ button.package-item:hover {
   font-size: 14px;
 }
 
+/* La elegida: contorno dorado grueso y una palomita, para que se note sobre fondos claros y oscuros */
 .template-option:has(input:checked) .template-sample {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  position: relative;
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.template-option:has(input:checked) .template-sample::after {
+  content: '✓';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #fff;
+  font:
+    700 13px/22px system-ui,
+    sans-serif;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.template-option:has(input:checked) .template-option-label strong {
+  color: var(--gold);
 }
 
 .template-option:has(input:focus-visible) .template-sample {
@@ -5683,34 +5744,59 @@ button.package-item:hover {
 
 .spy-actions {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 4px;
 }
 
-.spy-card button.spy-do {
+.spy-card button.spy-do,
+.spy-card button.spy-album {
   height: 52px;
   border-radius: 12px;
-  font-size: 17px;
+  font-size: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  padding: 0 10px;
+}
+
+.spy-card button.spy-do {
   background: var(--gold);
   border-color: var(--gold);
   color: #211b18;
 }
 
-.spy-card button.spy-skip {
+.spy-card button.spy-album {
+  background: transparent;
+  color: #efe6dd;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.spy-uploading {
+  margin: 4px 0 0;
   height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-weight: 600;
+}
+
+.spy-card button.spy-skip {
+  align-self: flex-start;
+  height: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 14px;
+  padding: 4px 0;
   background: transparent;
+  border: none;
   color: #efe6dd;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .spy-hint {
@@ -5950,4 +6036,192 @@ button.package-item:hover {
 
 .day-page .modal {
   text-align: left;
+}
+
+/* Tablero: lo que un pagador adelantó de la parte del otro */
+.payer-advance {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.wedding-subline {
+  flex-wrap: wrap;
+}
+
+.subline-link {
+  margin-left: auto;
+  color: var(--text-h);
+  text-decoration: none;
+}
+
+.subline-link:hover {
+  text-decoration: underline;
+}
+
+/* Aviso que se cierra (p. ej. "Ya no tienes acceso a esta boda") */
+.notice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning);
+  border-radius: 12px;
+  background: var(--warning-bg);
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+/* Luna de miel: borrar un pendiente desde la lista */
+.task-remove {
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.task-remove:hover {
+  color: var(--danger, #b3261e);
+}
+
+/* "Borraste X. Deshacer" */
+.undo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+/* Visor de documentos dentro de la app */
+.modal:has(.doc-viewer) {
+  width: min(900px, calc(100% - 24px));
+}
+
+.doc-viewer {
+  display: flex;
+  justify-content: center;
+  padding-top: 0;
+}
+
+.doc-viewer-image {
+  max-width: 100%;
+  max-height: calc(100dvh - 220px);
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.doc-viewer-frame {
+  width: 100%;
+  height: calc(100dvh - 220px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.doc-viewer-foot {
+  flex-wrap: wrap;
+}
+
+/* Gastos: borrar desde la tarjeta, arriba a la derecha (la flecha de abrir se recorre) */
+.expense-item {
+  position: relative;
+}
+
+.expense-item.deletable .expense-card-top {
+  padding-right: 36px;
+}
+
+.expense-delete {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 1;
+  color: var(--text);
+}
+
+.expense-delete:hover {
+  color: var(--danger);
+}
+
+.danger-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Aviso de algo que salió bien (p. ej. "Invitación guardada") */
+.success-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--success, #2e7d32);
+  background: var(--success-bg, rgba(46, 125, 50, 0.1));
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+/* Personas: quitar con texto, no solo un ícono */
+.person-remove {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+/* Insignia que se puede tocar (p. ej. "Falta la pareja · Invitar") */
+.badge-btn {
+  height: auto;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.wedding-subline .badge {
+  margin-left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Títulos de sección con línea divisoria (Mis bodas, Tablero) para que no se vea amontonado */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.portfolio > .section-title,
+.dash > .section-title {
+  margin-bottom: -4px;
+}
+
+.portfolio > .section-title:first-of-type,
+.dash > .section-title:first-child {
+  margin-top: 4px;
 }

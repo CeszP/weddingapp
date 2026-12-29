@@ -23,7 +23,7 @@ type Props = {
 // Quiénes organizan la boda + links para invitar a la pareja o a su wedding planner
 export default function PeopleDialog({ open, onClose, wedding, access, onChanged }: Props) {
   return (
-    <Modal open={open} onClose={onClose} title="Quiénes organizan" subtitle={wedding.name}>
+    <Modal open={open} onClose={onClose} title="Personas de la boda" subtitle="Invita o quita a quienes la organizan">
       <PeopleBody wedding={wedding} access={access} onChanged={onChanged} />
     </Modal>
   )
@@ -147,12 +147,11 @@ function PeopleBody({ wedding, access, onChanged }: Omit<Props, 'open' | 'onClos
             {canRemove(p) && (
               <button
                 type="button"
-                className="icon-btn"
-                title="Quitar acceso"
+                className="link danger-link person-remove"
                 aria-label={`Quitar acceso a ${p.email}`}
                 onClick={() => setRemoving(p)}
               >
-                <UserMinus size={16} />
+                <UserMinus size={15} aria-hidden /> {isPlanner(p) ? 'Quitar planner' : 'Quitar acceso'}
               </button>
             )}
           </li>

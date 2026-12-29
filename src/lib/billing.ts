@@ -27,8 +27,11 @@ const messages: Record<string, string> = {
   billing_unavailable: 'Los pagos todavía no están disponibles. Intenta más tarde.',
 }
 
-async function go(fn: string, body: Record<string, unknown>): Promise<string | null> {
+async function go(fn: string, body: Record<string, unknown>, newTab = false): Promise<string | null> {
+  // La pestaña nueva se abre ya (aún dentro del clic) para que el navegador no la bloquee; el link llega después
+  const tab = newTab ? window.open('', '_blank') : null
   const { data, error } = await supabase.functions.invoke(fn, { body })
+  if (error || !data?.url) tab?.close()
   if (error) {
     // Si la función respondió, su cuerpo trae el código; si falló la red, no hay respuesta que leer
     const context = (error as { context?: unknown }).context
@@ -42,7 +45,8 @@ async function go(fn: string, body: Record<string, unknown>): Promise<string | n
     return (code && messages[code]) ?? 'No pudimos abrir la página de pago. Intenta de nuevo.'
   }
   if (!data?.url) return 'No pudimos abrir la página de pago. Intenta de nuevo.'
-  window.location.assign(data.url)
+  if (tab) tab.location.href = data.url
+  else window.location.assign(data.url)
   return null
 }
 
@@ -58,7 +62,7 @@ export function subscribePlanner(returnPath: string) {
 
 /** Portal de Stripe: tarjeta, facturas, cancelar */
 export function openBillingPortal(returnPath: string) {
-  return go('billing-portal', { returnPath })
+  return go('billing-portal', { returnPath }, true)
 }
 
 export async function loadPlannerQuota(): Promise<PlannerQuota | null> {

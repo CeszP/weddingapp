@@ -25,6 +25,7 @@ import { formatMoney } from '../lib/money'
 import { deleteDocuments, deleteItemDocuments, openDocument, uploadDocument } from '../lib/documents'
 import type { Attachment } from '../lib/documents'
 import Modal from './Modal'
+import CategoryField from './CategoryField'
 import ConfirmDialog from './ConfirmDialog'
 import ApplyPackageDialog from './ApplyPackage'
 import { DeleteRequestDialog, RequestCard, RequestDialog } from './Requests'
@@ -291,6 +292,7 @@ function ItemFields({
   scope,
   access,
   catalog,
+  categories = [],
   editing = false,
 }: {
   value: ItemInput
@@ -300,6 +302,8 @@ function ItemFields({
   access: Access
   /** Servicios de los paquetes del planner para sugerir al escribir el concepto */
   catalog?: CatalogEntry[]
+  /** Categorías que ya se usan en esta lista, para elegir de ellas */
+  categories?: string[]
   /** Editando un gasto que ya existe (pasarlo a la pareja ya no se puede deshacer) */
   editing?: boolean
 }) {
@@ -363,22 +367,12 @@ function ItemFields({
             </span>
           )}
         </label>
-        <label>
-          Categoría
-          <input
-            value={value.category}
-            onChange={(e) => set({ category: e.target.value })}
-            placeholder="Opcional"
-            list={trip ? 'travel-categories' : undefined}
-          />
-          {trip && (
-            <datalist id="travel-categories">
-              {travelCategories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          )}
-        </label>
+        <CategoryField
+          value={value.category}
+          onChange={(category) => set({ category })}
+          existing={categories}
+          suggestions={trip ? travelCategories : []}
+        />
         <label>
           Proveedor
           <input
@@ -776,7 +770,7 @@ export default function ExpenseBoard({
   /** Avisa los totales cada vez que cargan (p. ej. para el resumen del viaje) */
   onTotals?: (totals: ItemTotal[]) => void
 }) {
-  const { wedding, access, requests, reloadRequests, reloadWedding } = useOutletContext<WeddingContext>()
+  const { wedding, access, requests, reloadRequests, reloadWedding, live } = useOutletContext<WeddingContext>()
   // Solicitudes pendientes por servicio, y una marca que cambia al aprobarse alguna (el servicio cambió)
   const pendingByItem = groupBy(
     requests.filter((r) => r.status === 'pending' && r.item_id),
@@ -805,6 +799,8 @@ export default function ExpenseBoard({
   const [totalsByItem, setTotalsByItem] = useState<Record<string, ItemTotal>>({})
   const [paymentsByItem, setPaymentsByItem] = useState<Record<string, Payment[]>>({})
   const [docsByItem, setDocsByItem] = useState<Record<string, Attachment[]>>({})
+  // Las categorías que ya usan en esta lista (boda o viaje), para elegir de ellas al registrar otro
+  const categories = useMemo(() => [...new Set(items.map((i) => i.category).filter((c): c is string => !!c))], [items])
   const [costsByItem, setCostsByItem] = useState<Record<string, number | null>>({})
   const [coupleItems, setCoupleItems] = useState<CoupleItem[]>([])
   // Comprobante en el formulario del pago: archivo nuevo y los que se van a quitar
@@ -942,7 +938,7 @@ export default function ExpenseBoard({
     return () => {
       cancelled = true
     }
-  }, [wedding.id, scope, access, applyData, approvedCount])
+  }, [wedding.id, scope, access, applyData, approvedCount, live])
 
   // Los parámetros ya cumplieron su función: se limpian para que recargar no reabra nada
   useEffect(() => {
@@ -1253,8 +1249,23 @@ export default function ExpenseBoard({
             <li
               key={item.id}
               id={`gasto-${item.id}`}
-              className={`expense-item ${highlightId === item.id ? 'highlight' : ''}`}
+              className={`expense-item ${highlightId === item.id ? 'highlight' : ''} ${editable ? 'deletable' : ''}`}
             >
+              {/* Borrar directo desde la lista (con confirmación que dice qué se borra) */}
+              {editable && (
+                <button
+                  type="button"
+                  className="icon-btn expense-delete"
+                  onClick={() => {
+                    setError(null)
+                    setRemovingItem(item)
+                  }}
+                  aria-label={`Borrar el gasto ${item.concept}`}
+                  title="Borrar gasto"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 className={`expense-card ${isOpen ? 'open' : ''}`}
@@ -1752,6 +1763,7 @@ export default function ExpenseBoard({
               access={access}
               // Mismo campo mientras carga el catálogo, para no perder el foco al llegar
               catalog={planner && !trip ? (catalog ?? []) : undefined}
+              categories={categories}
             />
 
             {!(planner && newItem.couple_pays) && (
@@ -1862,6 +1874,7 @@ export default function ExpenseBoard({
               wedding={wedding}
               scope={scope}
               access={access}
+              categories={categories}
               editing
             />
           </div>
@@ -1876,7 +1889,7 @@ export default function ExpenseBoard({
                 setRemovingItem(item)
               }}
             >
-              Borrar
+              <Trash2 size={15} aria-hidden /> Borrar gasto
             </button>
             <button type="button" className="secondary" onClick={() => setEditingId(null)}>
               Cancelar

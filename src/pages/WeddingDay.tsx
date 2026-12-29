@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { Copy, Download, ExternalLink, Images, QrCode, RefreshCw, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { dayLink, removePhoto } from '../lib/day'
+import { dayLink, removePhoto, subscribeDay } from '../lib/day'
 import type { DayPhoto } from '../lib/day'
 import PhotoGallery from '../components/PhotoGallery'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -45,11 +45,21 @@ export default function WeddingDay() {
 
   useEffect(() => {
     loadPhotos()
+    // Respaldo por si se perdió algún aviso en vivo
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') loadPhotos()
-    }, 30000)
+    }, 60000)
     return () => clearInterval(t)
   }, [loadPhotos])
+
+  // En vivo: fotos que suben o quitan los invitados y puntos del juego (el ranking se recarga con tick).
+  // Lo que cambia la otra persona (abrir fotos, el juego, el link) llega al recargarse la boda.
+  useEffect(() => {
+    if (!token) return
+    return subscribeDay(token, (what) => {
+      if (what.has('photos') || what.has('spy')) loadPhotos()
+    })
+  }, [token, loadPhotos])
 
   // QR grande (para imprimir nítido) como imagen
   useEffect(() => {

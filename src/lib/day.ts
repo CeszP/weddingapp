@@ -164,3 +164,32 @@ export async function joinDayGuest(token: string, key: string, name: string): Pr
   if (!error) return 'ok'
   return error.message.includes('name_taken') ? 'taken' : 'error'
 }
+
+export type DayChange = 'photos' | 'spy' | 'info' | 'reset'
+
+/**
+ * Avisos en vivo del día de la boda (fotos nuevas o quitadas, puntos del juego, fotos o juego
+ * activados, link cambiado). El aviso no trae datos: quien lo recibe vuelve a pedir lo suyo.
+ * Varios avisos seguidos (p. ej. una ráfaga de fotos) se juntan en una sola recarga.
+ * Devuelve la función para dejar de escuchar.
+ */
+export function subscribeDay(token: string, onChange: (what: Set<DayChange>) => void) {
+  let pending = new Set<DayChange>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const channel = supabase
+    .channel(`day-${token}`)
+    .on('broadcast', { event: 'change' }, ({ payload }) => {
+      pending.add((payload as { what?: DayChange })?.what ?? 'photos')
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const what = pending
+        pending = new Set()
+        onChange(what)
+      }, 400)
+    })
+    .subscribe()
+  return () => {
+    clearTimeout(timer)
+    supabase.removeChannel(channel)
+  }
+}

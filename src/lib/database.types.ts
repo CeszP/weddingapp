@@ -1203,7 +1203,9 @@ export type Database = {
           day_open: boolean
           day_token: string | null
           event_date: string | null
+          guest_basis: string
           guest_estimate: number | null
+          guest_manual: number | null
           guests_choose_menu: boolean
           id: string
           menu_budget_item_id: string | null
@@ -1219,7 +1221,9 @@ export type Database = {
           day_open?: boolean
           day_token?: string | null
           event_date?: string | null
+          guest_basis?: string
           guest_estimate?: number | null
+          guest_manual?: number | null
           guests_choose_menu?: boolean
           id?: string
           menu_budget_item_id?: string | null
@@ -1234,7 +1238,9 @@ export type Database = {
           day_open?: boolean
           day_token?: string | null
           event_date?: string | null
+          guest_basis?: string
           guest_estimate?: number | null
+          guest_manual?: number | null
           guests_choose_menu?: boolean
           id?: string
           menu_budget_item_id?: string | null
@@ -1340,6 +1346,7 @@ export type Database = {
       }
       day_info: { Args: { p_token: string }; Returns: Json }
       day_name_key: { Args: { p: string }; Returns: string }
+      day_notify: { Args: { w: string; what: string }; Returns: undefined }
       day_photo_member: { Args: { p: string }; Returns: boolean }
       day_photo_removed: { Args: { p: string }; Returns: boolean }
       day_photos: {
@@ -1406,6 +1413,10 @@ export type Database = {
         Args: { p_open: boolean; p_wedding: string }
         Returns: string
       }
+      set_guest_basis: {
+        Args: { basis: string; manual?: number; w: string }
+        Returns: number
+      }
       set_spy_open: {
         Args: { p_open: boolean; p_wedding: string }
         Returns: undefined
@@ -1440,6 +1451,10 @@ export type Database = {
       submit_rsvp: {
         Args: { p_guests: Json; p_message: string; p_token: string }
         Returns: undefined
+      }
+      wedding_guest_count: {
+        Args: { basis: string; w: string }
+        Returns: number
       }
       wedding_people: {
         Args: { w: string }
