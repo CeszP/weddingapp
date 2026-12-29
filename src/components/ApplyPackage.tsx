@@ -4,30 +4,34 @@ import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import { supabase } from '../lib/supabase'
 import { formatMoney } from '../lib/money'
-import { applyPackage, fetchPackages, packageTotals } from '../lib/packages'
+import { applyPackage, conceptKey, fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
 import type { PackageWithItems } from '../lib/packages'
 
 // Aplicar un paquete del catálogo a una boda: sus servicios se copian y luego se ajustan aquí
 export default function ApplyPackageDialog(props: {
   open: boolean
   wedding: { id: string; guest_estimate: number | null; currency: string }
-  applied: string[] // paquetes que ya están en la boda (por nombre)
+  /** Servicios que ya tiene la boda, para avisar de los repetidos */
+  existing: { concept: string; owner: string; total: number }[]
   onClose: () => void
   onApplied: () => void
   /** Se guardaron los invitados estimados de la boda: hay que volver a leerla */
   onEstimateSaved: () => void
 }) {
-  const { open, wedding, applied, onClose, onApplied, onEstimateSaved } = props
+  const { open, wedding, existing, onClose, onApplied, onEstimateSaved } = props
   const [packages, setPackages] = useState<PackageWithItems[] | null>(null)
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [estimate, setEstimate] = useState('')
+  // Repetidos que se cambian por los del paquete (por concepto); los demás se dejan como están
+  const [replace, setReplace] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     if (!open) return
     let cancelled = false
     setSelected('')
+    setReplace(new Set())
     setError(null)
     setEstimate('')
     fetchPackages().then((res) => {
@@ -45,7 +49,11 @@ export default function ApplyPackageDialog(props: {
   const typed = Number(estimate)
   const guests = missingEstimate ? (typed > 0 ? Math.floor(typed) : 0) : (wedding.guest_estimate ?? 0)
   const pkg = packages?.find((p) => p.id === selected)
-  const repeated = pkg ? applied.includes(pkg.name) : false
+  // Servicios del paquete que la boda ya tiene (mismo concepto)
+  const duplicates = (pkg?.items ?? []).flatMap((i) => {
+    const current = existing.find((e) => conceptKey(e.concept) === conceptKey(i.concept))
+    return current ? [{ item: i, current }] : []
+  })
   const needsEstimate = missingEstimate && !!pkg?.items.some((i) => i.pricing_model === 'per_guest')
 
   async function submit(e: FormEvent) {
@@ -61,7 +69,11 @@ export default function ApplyPackageDialog(props: {
       }
       onEstimateSaved()
     }
-    const err = await applyPackage(wedding.id, selected)
+    const err = await applyPackage(
+      wedding.id,
+      selected,
+      duplicates.filter((d) => replace.has(conceptKey(d.item.concept))).map((d) => d.item.concept),
+    )
     setBusy(false)
     if (err) return setError(err)
     onApplied()
@@ -82,7 +94,7 @@ export default function ApplyPackageDialog(props: {
           {packages && packages.length > 0 && (
             <div className="package-options" role="radiogroup" aria-label="Paquete">
               {packages.map((p) => {
-                const t = packageTotals(p.items, guests)
+                const t = packageTotals(p.items, guests, p.min_guests)
                 return (
                   <label key={p.id} className={`package-option ${selected === p.id ? 'on' : ''}`}>
                     <input
@@ -98,7 +110,13 @@ export default function ApplyPackageDialog(props: {
                     </span>
                     <span className="package-option-price">
                       <strong>{formatMoney(t.price, wedding.currency)}</strong>
-                      {t.perGuest && <small>con {guests} invitados</small>}
+                      {t.perGuest && (
+                        <small>
+                          {p.min_guests && p.min_guests > guests
+                            ? `con el mínimo de ${p.min_guests} invitados`
+                            : `con ${guests} invitados`}
+                        </small>
+                      )}
                       {t.couplePays > 0 && (
                         <small>+ {formatMoney(t.couplePays, wedding.currency)} que paga la pareja</small>
                       )}
@@ -129,10 +147,59 @@ export default function ApplyPackageDialog(props: {
               </p>
             </div>
           )}
-          {repeated && (
-            <p className="form-note warning-note">
-              Esta boda ya tiene los servicios de {pkg?.name}. Si lo aplicas otra vez se duplican.
-            </p>
+          {duplicates.length > 0 && (
+            <fieldset className="duplicates">
+              <legend>
+                {duplicates.length === 1
+                  ? 'Este servicio ya está en la boda'
+                  : `${duplicates.length} servicios ya están en la boda`}
+              </legend>
+              <p className="field-hint">Elige en cada uno. Si lo cambias, se conservan sus pagos.</p>
+              <ul className="duplicate-list">
+                {duplicates.map(({ item, current }) => {
+                  const key = conceptKey(item.concept)
+                  const next = itemAmounts(item, guests, pkg?.min_guests ?? null).price
+                  const canReplace = current.owner === 'planner'
+                  return (
+                    <li key={item.id}>
+                      <strong>{current.concept}</strong>
+                      <span className="duplicate-prices">
+                        Actual {formatMoney(current.total, wedding.currency)} · Del paquete{' '}
+                        {formatMoney(next, wedding.currency)}
+                      </span>
+                      {canReplace ? (
+                        <div className="segmented" role="group" aria-label={`Qué hacer con ${item.concept}`}>
+                          <button
+                            type="button"
+                            className={!replace.has(key) ? 'active' : ''}
+                            aria-pressed={!replace.has(key)}
+                            onClick={() =>
+                              setReplace((s) => {
+                                const n = new Set(s)
+                                n.delete(key)
+                                return n
+                              })
+                            }
+                          >
+                            Dejar el actual
+                          </button>
+                          <button
+                            type="button"
+                            className={replace.has(key) ? 'active' : ''}
+                            aria-pressed={replace.has(key)}
+                            onClick={() => setReplace((s) => new Set(s).add(key))}
+                          >
+                            Cambiar por el nuevo
+                          </button>
+                        </div>
+                      ) : (
+                        <small className="field-hint">Lo paga la pareja: se deja el actual.</small>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </fieldset>
           )}
           {packages && packages.length > 0 && (
             <p className="field-hint">
@@ -145,7 +212,7 @@ export default function ApplyPackageDialog(props: {
             Cancelar
           </button>
           <button type="submit" disabled={busy || !selected}>
-            {busy ? 'Aplicando...' : repeated ? 'Aplicar de nuevo' : 'Aplicar paquete'}
+            {busy ? 'Aplicando...' : 'Aplicar paquete'}
           </button>
         </footer>
       </form>

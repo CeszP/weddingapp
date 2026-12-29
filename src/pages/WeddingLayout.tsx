@@ -30,6 +30,7 @@ const noRequests: ChangeRequest[] = []
 // Tablas que, al cambiar, hacen que la pantalla abierta vuelva a pedir sus datos
 const liveTables = [
   'budget_items',
+  'wedding_credits',
   'payments',
   'attachments',
   'planner_item_costs',

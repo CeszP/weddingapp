@@ -106,3 +106,33 @@ export function documentMeta(a: Attachment) {
   const date = new Date(a.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
   return [date, size].filter(Boolean).join(' · ')
 }
+
+// Comprobante de un abono avisado al planner: va en documents/<boda>/abonos/ (aún no tiene gasto)
+export type AbonoReceipt = { receipt_path: string; receipt_name: string; receipt_mime: string }
+
+export async function uploadAbonoReceipt(file: File, weddingId: string): Promise<AbonoReceipt> {
+  const { blob, mime, ext } = await prepare(file)
+  if (blob.size > MAX_BYTES) throw new Error('El archivo pesa más de 10 MB.')
+  const path = `${weddingId}/abonos/${crypto.randomUUID()}.${ext}`
+  const upload = await supabase.storage.from(DOCS_BUCKET).upload(path, blob, { contentType: mime })
+  if (upload.error) throw new Error(upload.error.message)
+  return { receipt_path: path, receipt_name: file.name, receipt_mime: mime }
+}
+
+export async function removeAbonoReceipt(path: string) {
+  await supabase.storage.from(DOCS_BUCKET).remove([path])
+}
+
+/** Para abrir un comprobante de abono en el visor, que trabaja con adjuntos */
+export function abonoAttachment(
+  r: { [K in keyof AbonoReceipt]?: string | null } | null | undefined,
+): Attachment | null {
+  if (!r?.receipt_path) return null
+  return {
+    id: r.receipt_path,
+    path: r.receipt_path,
+    name: r.receipt_name || 'Comprobante',
+    mime: r.receipt_mime || '',
+    kind: 'receipt',
+  } as Attachment
+}

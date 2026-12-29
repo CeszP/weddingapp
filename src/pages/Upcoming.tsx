@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { CalendarCheck, Check, Lock, Plane } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { uploadDocument } from '../lib/documents'
+import { FilePicker } from '../components/Documents'
 import { daysUntil, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 import { dateParts, daysLabel, itemLink, loadUpcoming, urgency } from '../lib/upcoming'
@@ -22,6 +24,9 @@ export default function Upcoming() {
   const [confirming, setConfirming] = useState<UpcomingRow | null>(null)
   const [paidOn, setPaidOn] = useState(todayISO())
   const [busy, setBusy] = useState(false)
+  // Con planner, los pagos de la pareja a servicios del planner llevan comprobante
+  const [receipt, setReceipt] = useState<File | null>(null)
+  const needsReceipt = (r: UpcomingRow) => access.role === 'couple' && !!wedding.planner_id && r.fromPlanner
   const [reloadKey, setReloadKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -35,27 +40,49 @@ export default function Upcoming() {
   function askMarkPaid(row: UpcomingRow) {
     setError(null)
     setPaidOn(todayISO())
+    setReceipt(null)
     setConfirming(row)
   }
 
   async function markPaid() {
     if (!confirming) return
     const row = confirming
+    if (needsReceipt(row) && !receipt)
+      return setError('Sube el comprobante del pago para que tu planner lo pueda confirmar.')
+    setError(null)
     setBusy(true)
-    const { error } = row.paymentId
-      ? await supabase.from('payments').update({ paid_on: paidOn }).eq('id', row.paymentId)
-      : await supabase.from('payments').insert({
-          wedding_id: wedding.id,
-          item_id: row.itemId,
-          kind: 'liquidacion',
-          amount: row.amount,
-          due_date: row.due,
-          paid_on: paidOn,
-          payer_type: row.payerType,
-          paid_by: row.payerType === 'third_party' ? row.payerName : null,
+    const { data, error } = row.paymentId
+      ? await supabase.from('payments').update({ paid_on: paidOn }).eq('id', row.paymentId).select('id').single()
+      : await supabase
+          .from('payments')
+          .insert({
+            wedding_id: wedding.id,
+            item_id: row.itemId,
+            kind: 'liquidacion',
+            amount: row.amount,
+            due_date: row.due,
+            paid_on: paidOn,
+            payer_type: row.payerType,
+            paid_by: row.payerType === 'third_party' ? row.payerName : null,
+          })
+          .select('id')
+          .single()
+    let failed = error?.message ?? null
+    if (!failed && receipt && data) {
+      try {
+        await uploadDocument(receipt, {
+          weddingId: wedding.id,
+          itemId: row.itemId,
+          paymentId: data.id,
+          kind: 'receipt',
         })
+      } catch (err) {
+        failed = `El pago se registró, pero el comprobante no: ${err instanceof Error ? err.message : 'error al subir'}. Súbelo desde el gasto.`
+        setReloadKey((k) => k + 1)
+      }
+    }
     setBusy(false)
-    if (error) setError(error.message)
+    if (failed) setError(failed)
     else {
       setConfirming(null)
       setReloadKey((k) => k + 1)
@@ -99,6 +126,12 @@ export default function Upcoming() {
               Fecha de pago
               <input type="date" required max={todayISO()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
             </label>
+            {needsReceipt(confirming) && (
+              <div className="receipt-field">
+                <span className="field-label">Comprobante (obligatorio)</span>
+                <FilePicker file={receipt} onChange={setReceipt} label="Subir comprobante" />
+              </div>
+            )}
           </>
         )}
       </ConfirmDialog>

@@ -8,6 +8,8 @@ import { fetchGroups } from '../lib/guests'
 import type { Guest, GroupWithGuests } from '../lib/guests'
 import { lockErrorMessage } from '../lib/locks'
 import { createRequest } from '../lib/requests'
+import { conceptKey } from '../lib/packages'
+import type { PackageDish } from '../lib/packages'
 import { LockBanner, useAreaReadOnly } from '../components/Locks'
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -62,6 +64,19 @@ export default function Banquet() {
   const [deleting, setDeleting] = useState<MenuOption | null>(null)
   const [asking, setAsking] = useState<Person | null>(null)
   const approvedCount = requests.filter((r) => r.status === 'approved').length
+  // Planner: los platillos de sus paquetes, sin repetir nombre, para elegirlos al agregar uno
+  const [packageDishes, setPackageDishes] = useState<PackageDish[]>([])
+  useEffect(() => {
+    if (access.role !== 'planner') return
+    supabase
+      .from('planner_package_dishes')
+      .select('*')
+      .order('name')
+      .then(({ data }) => {
+        const seen = new Set<string>()
+        setPackageDishes((data ?? []).filter((d) => !seen.has(conceptKey(d.name)) && !!seen.add(conceptKey(d.name))))
+      })
+  }, [access.role])
 
   const apply = useCallback((res: Awaited<ReturnType<typeof fetchBanquet>>) => {
     if (res.error) return setError(res.error)
@@ -606,6 +621,7 @@ export default function Banquet() {
             weddingId={wedding.id}
             option={optionForm === 'new' ? null : optionForm}
             nextPosition={menu.length}
+            suggestions={packageDishes.filter((d) => !menu.some((m) => conceptKey(m.name) === conceptKey(d.name)))}
             onCancel={() => setOptionForm(null)}
             onSaved={() => {
               setOptionForm(null)
@@ -654,10 +670,12 @@ function OptionForm(props: {
   weddingId: string
   option: MenuOption | null
   nextPosition: number
+  /** Planner: platillos de sus paquetes para no escribirlos de nuevo */
+  suggestions?: PackageDish[]
   onCancel: () => void
   onSaved: () => void
 }) {
-  const { weddingId, option, nextPosition, onCancel, onSaved } = props
+  const { weddingId, option, nextPosition, suggestions = [], onCancel, onSaved } = props
   const [name, setName] = useState(option?.name ?? '')
   const [description, setDescription] = useState(option?.description ?? '')
   const [price, setPrice] = useState(option?.price?.toString() ?? '')
@@ -681,6 +699,28 @@ function OptionForm(props: {
     <form onSubmit={save} className="modal-form">
       <div className="modal-body">
         {error && <p className="error">{error}</p>}
+        {!option && suggestions.length > 0 && (
+          <label>
+            De tus paquetes
+            <select
+              value=""
+              onChange={(e) => {
+                const d = suggestions.find((x) => x.id === e.target.value)
+                if (!d) return
+                setName(d.name)
+                setDescription(d.description ?? '')
+                setPrice(d.price?.toString() ?? '')
+              }}
+            >
+              <option value="">Elige un platillo o escribe uno nuevo abajo</option>
+              {suggestions.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Nombre
           <input

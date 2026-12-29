@@ -32,9 +32,10 @@ import { DeleteRequestDialog, RequestCard, RequestDialog } from './Requests'
 import { changesOf } from '../lib/requests'
 import CatalogConcept, { buildCatalog } from './CatalogConcept'
 import AccountPaymentDialog from './AccountPayment'
+import CreditsNote from './Credits'
 import type { Account } from './AccountPayment'
 import type { CatalogEntry } from './CatalogConcept'
-import { fetchPackages } from '../lib/packages'
+import { chargedGuests, conceptKey, fetchPackages } from '../lib/packages'
 import type { ChangeRequest } from '../lib/requests'
 import { ItemDocuments, ReceiptField } from './Documents'
 import type { Database } from '../lib/database.types'
@@ -147,7 +148,10 @@ function PaymentStatus({ payment: p }: { payment: Payment }) {
 
 // Renglón de contexto de la tarjeta: cómo se cobra el gasto
 function pricingSummary(item: BudgetItem, guests: number | null) {
-  if (item.pricing_model === 'per_guest') return `Por invitado × ${guests ?? 0}`
+  if (item.pricing_model === 'per_guest') {
+    const n = chargedGuests(guests, item.min_guests)
+    return n > (guests ?? 0) ? `Por invitado × ${n} (mínimo)` : `Por invitado × ${n}`
+  }
   if (item.pricing_model === 'open') return 'Acumulativo'
   return 'Monto fijo'
 }
@@ -249,6 +253,8 @@ type ItemInput = {
   internal_cost: string
   /** El planner lo anota pero lo paga la pareja directo: pasa a ser gasto de ella, compartido con él */
   couple_pays: boolean
+  /** Por invitado: se cobra al menos con este número (p. ej. el mínimo del salón) */
+  min_guests: string
 }
 
 const emptyItemInput: ItemInput = {
@@ -265,6 +271,7 @@ const emptyItemInput: ItemInput = {
   share_amounts: false,
   internal_cost: '',
   couple_pays: false,
+  min_guests: '',
 }
 
 function itemToInput(item: BudgetItem, internalCost: number | null | undefined): ItemInput {
@@ -282,6 +289,7 @@ function itemToInput(item: BudgetItem, internalCost: number | null | undefined):
     share_amounts: item.share_amounts,
     internal_cost: internalCost?.toString() ?? '',
     couple_pays: false,
+    min_guests: item.min_guests?.toString() ?? '',
   }
 }
 
@@ -442,9 +450,29 @@ function ItemFields({
             />
           </label>
         )}
+        {value.pricing_model === 'per_guest' && (
+          <label className="span-2">
+            Mínimo de invitados (opcional)
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              value={value.min_guests}
+              onChange={(e) => set({ min_guests: e.target.value })}
+              placeholder="Si se cobra un mínimo aunque vayan menos"
+            />
+          </label>
+        )}
         {value.pricing_model === 'per_guest' && value.amount && (
           <p className="form-note span-2">
-            = {formatMoney(Number(value.amount) * guests, wedding.currency)} con {guests} invitados
+            ={' '}
+            {formatMoney(
+              Number(value.amount) * chargedGuests(guests, Number(value.min_guests) || null),
+              wedding.currency,
+            )}{' '}
+            con {chargedGuests(guests, Number(value.min_guests) || null)} invitados
+            {chargedGuests(guests, Number(value.min_guests) || null) > guests && ` (mínimo; hoy son ${guests})`}
           </p>
         )}
         {value.pricing_model === 'open' && (
@@ -780,6 +808,8 @@ export default function ExpenseBoard({
   // null = cerrado; 'new' = pedir un servicio nuevo; un gasto = pedir un cambio a ese servicio
   const [requesting, setRequesting] = useState<BudgetItem | 'new' | null>(null)
   const planner = access.role === 'planner'
+  // Con planner, los pagos de la pareja a servicios que vienen del planner llevan comprobante
+  const receiptRequired = (item: BudgetItem) => !planner && !!wedding.planner_id && item.from_planner
   const text = planner ? plannerText : scopeText[scope]
   const trip = scope === 'honeymoon'
   // Servicios que la pareja pidió y el planner aún no aprueba: se ven en la lista sin sumar
@@ -975,6 +1005,10 @@ export default function ExpenseBoard({
       booking_ref: value.booking_ref.trim() || null,
       service_date: value.service_date || null,
       share_amounts: value.share_amounts,
+      min_guests:
+        value.pricing_model === 'per_guest' && Number(value.min_guests) > 0
+          ? Math.floor(Number(value.min_guests))
+          : null,
       // Lo paga la pareja: el gasto es de ella y queda compartido con el planner (la base lo valida)
       ...(planner && value.couple_pays && { owner: 'couple', share_amounts: true }),
     }
@@ -992,8 +1026,56 @@ export default function ExpenseBoard({
     return error?.message ?? null
   }
 
-  async function handleCreateItem(e: FormEvent) {
+  // Planner: si el servicio ya está en la boda, primero decide si deja el actual o lo cambia por el nuevo
+  const [duplicate, setDuplicate] = useState<BudgetItem | null>(null)
+
+  function handleCreateItem(e: FormEvent) {
     e.preventDefault()
+    setError(null)
+    const dup = planner ? items.find((i) => conceptKey(i.concept) === conceptKey(newItem.concept)) : undefined
+    if (dup) return setDuplicate(dup)
+    createItem()
+  }
+
+  function resetNewItem() {
+    setNewItem(emptyItemInput)
+    setAnticipoAmount('')
+    setAnticipoPaidOn('')
+    setAnticipoPaidBy('')
+    setAnticipoPayerType('couple')
+  }
+
+  // Dejar el actual: no se agrega nada y se muestra el que ya estaba
+  function keepDuplicate() {
+    if (!duplicate) return
+    setExpanded(duplicate.id)
+    setDuplicate(null)
+    setShowCreate(false)
+    resetNewItem()
+  }
+
+  // Cambiar por el nuevo: se actualiza el que ya estaba (conserva sus pagos y documentos)
+  async function replaceDuplicate() {
+    if (!duplicate) return
+    setCreating(true)
+    const {
+      owner: _o,
+      share_amounts: _s,
+      ...row
+    } = itemInputToRow(newItem) as ReturnType<typeof itemInputToRow> & { owner?: string }
+    const { error } = await supabase.from('budget_items').update(row).eq('id', duplicate.id)
+    if (!error) await saveInternalCost(duplicate.id, newItem)
+    setCreating(false)
+    if (error) return setError(error.message)
+    const id = duplicate.id
+    setDuplicate(null)
+    setShowCreate(false)
+    resetNewItem()
+    await loadAll()
+    setExpanded(id)
+  }
+
+  async function createItem() {
     setError(null)
     setCreating(true)
 
@@ -1026,11 +1108,7 @@ export default function ExpenseBoard({
       if (paymentError) setError(paymentError.message)
     }
 
-    setNewItem(emptyItemInput)
-    setAnticipoAmount('')
-    setAnticipoPaidOn('')
-    setAnticipoPaidBy('')
-    setAnticipoPayerType('couple')
+    resetNewItem()
     await loadAll()
     setCreating(false)
     setShowCreate(false)
@@ -1098,9 +1176,17 @@ export default function ExpenseBoard({
     e.preventDefault()
     if (!paymentDialog) return
     setError(null)
+    const row = paymentInputToRow(paymentValue)
+    if (
+      row.paid_on &&
+      receiptRequired(paymentDialog.item) &&
+      !receiptFile &&
+      receiptsOf(paymentDialog.paymentId).every((a) => receiptsToRemove.has(a.id))
+    ) {
+      return setError('Sube el comprobante del pago para que tu planner lo pueda confirmar.')
+    }
     setSavingPayment(true)
 
-    const row = paymentInputToRow(paymentValue)
     let paymentId = paymentDialog.paymentId
     if (paymentId) {
       const { error } = await supabase.from('payments').update(row).eq('id', paymentId)
@@ -1219,6 +1305,17 @@ export default function ExpenseBoard({
         </p>
       )}
 
+      {!trip && wedding.planner_id && (
+        <CreditsNote
+          weddingId={wedding.id}
+          currency={wedding.currency}
+          canApply={planner && access.canManage}
+          plannerName={access.plannerName}
+          live={live}
+          onApplied={loadAll}
+        />
+      )}
+
       <ul className="expense-list">
         {items.map((item) => {
           const totals = totalsByItem[item.id]
@@ -1242,7 +1339,7 @@ export default function ExpenseBoard({
             unitCost == null
               ? null
               : item.pricing_model === 'per_guest'
-                ? unitCost * (wedding.guest_estimate ?? 0)
+                ? unitCost * chargedGuests(wedding.guest_estimate, item.min_guests)
                 : unitCost
 
           return (
@@ -1612,11 +1709,64 @@ export default function ExpenseBoard({
         </section>
       )}
 
+      <Modal
+        open={duplicate !== null}
+        onClose={() => setDuplicate(null)}
+        title="Este servicio ya está en la boda"
+        subtitle={duplicate?.concept}
+      >
+        {duplicate && (
+          <>
+            <div className="modal-body">
+              {error && <p className="error">{error}</p>}
+              <dl className="confirm-summary">
+                <dt>Actual</dt>
+                <dd>
+                  {formatMoney(totalsByItem[duplicate.id]?.total, wedding.currency)} ·{' '}
+                  {pricingSummary(duplicate, wedding.guest_estimate)}
+                </dd>
+                <dt>Nuevo</dt>
+                <dd>
+                  {newItem.amount ? formatMoney(Number(newItem.amount), wedding.currency) : 'Sin monto'}
+                  {newItem.pricing_model === 'per_guest' ? ' por invitado' : ''}
+                </dd>
+              </dl>
+              <p className="field-hint">
+                {duplicate.owner === 'planner'
+                  ? 'Si lo cambias, se actualiza el que ya estaba y conserva sus pagos y documentos.'
+                  : 'El actual lo paga la pareja, así que no puedes cambiarlo. Puedes dejarlo o agregar el nuevo aparte.'}
+              </p>
+            </div>
+            <footer className="modal-foot">
+              <button type="button" className="secondary" onClick={keepDuplicate} disabled={creating}>
+                Dejar el actual
+              </button>
+              {duplicate.owner === 'planner' ? (
+                <button type="button" onClick={replaceDuplicate} disabled={creating}>
+                  {creating ? 'Guardando...' : 'Cambiar por el nuevo'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuplicate(null)
+                    createItem()
+                  }}
+                  disabled={creating}
+                >
+                  Agregar aparte
+                </button>
+              )}
+            </footer>
+          </>
+        )}
+      </Modal>
+
       {canApplyPackage && (
         <ApplyPackageDialog
           open={applyingPackage}
           wedding={wedding}
-          applied={[...new Set(items.map((i) => i.package_name).filter((n): n is string => !!n))]}
+          existing={items.map((i) => ({ concept: i.concept, owner: i.owner, total: totalsByItem[i.id]?.total ?? 0 }))}
           onClose={() => setApplyingPackage(false)}
           onApplied={loadAll}
           onEstimateSaved={reloadWedding}
@@ -1850,6 +2000,7 @@ export default function ExpenseBoard({
                 }}
                 file={receiptFile}
                 onFile={setReceiptFile}
+                required={paymentValue.status === 'paid' && receiptRequired(paymentDialog.item)}
               />
             </div>
             <footer className="modal-foot">

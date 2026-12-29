@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, Check, CircleCheck, Clock, MessageSquare, X } from 'lucide-react'
+import { ArrowRight, Check, CircleCheck, Clock, MessageSquare, Paperclip, X } from 'lucide-react'
 import Modal from './Modal'
 import { cancelRequest, changeRows, createRequest, requestFields, resolveRequest, statusLabels } from '../lib/requests'
 import { changesOf } from '../lib/requests'
-import { deleteItemDocuments } from '../lib/documents'
+import { abonoAttachment, deleteItemDocuments, openDocument } from '../lib/documents'
+import { supabase } from '../lib/supabase'
+import AllocateDialog, { allocateError } from './AllocateDialog'
 import { formatMoney } from '../lib/money'
 import { areaLabels } from '../lib/locks'
 import type { Area } from '../lib/locks'
@@ -76,6 +78,11 @@ export function RequestCard({
   const pending = status === 'pending'
   const canResolve = pending && access.role === 'planner' && access.canManage
   const canCancel = pending && access.role === 'couple'
+  // Abono avisado: el planner ve el comprobante y decide a dónde va
+  const [allocating, setAllocating] = useState(false)
+  const changes = changesOf(r)
+  const receipt = r.kind === 'account_payment' ? abonoAttachment(changes as Record<string, string>) : null
+  const abonoItems = Array.isArray(changes.items) ? (changes.items as string[]) : null
 
   async function run(action: () => Promise<string | null>) {
     setError(null)
@@ -137,10 +144,38 @@ export function RequestCard({
       {canResolve && r.kind === 'item_delete' && (
         <p className="form-note warning-note">Al aprobar se borra el servicio con sus pagos y documentos.</p>
       )}
+      {receipt && (
+        <button type="button" className="secondary btn-icon request-receipt" onClick={() => openDocument(receipt)}>
+          <Paperclip size={16} /> Ver comprobante
+        </button>
+      )}
       {canResolve && r.kind === 'account_payment' && (
         <p className="form-note">
-          Confírmalo cuando te llegue el dinero: se reparte entre esos servicios, primero lo que vence antes.
+          Revisa el comprobante y confírmalo cuando te llegue el dinero. Tú decides a qué servicios se aplica.
         </p>
+      )}
+      {r.kind === 'account_payment' && (
+        <AllocateDialog
+          open={allocating}
+          weddingId={r.wedding_id}
+          currency={currency}
+          amount={Number(changes.amount) || 0}
+          title="Confirmar abono"
+          allowCredit
+          itemIds={abonoItems && abonoItems.length ? abonoItems : null}
+          confirmLabel="Confirmar abono"
+          onConfirm={async (mode, allocation) => {
+            const { error } = await supabase.rpc('resolve_account_payment', {
+              p_id: r.id,
+              p_mode: mode,
+              p_allocation: allocation ?? undefined,
+            })
+            if (error) return allocateError(error.message)
+            onChanged()
+            return null
+          }}
+          onClose={() => setAllocating(false)}
+        />
       )}
 
       {error && <p className="error">{error}</p>}
@@ -150,7 +185,12 @@ export function RequestCard({
           <button type="button" className="secondary btn-icon" onClick={() => setRejecting(true)} disabled={busy}>
             <X size={16} /> Rechazar
           </button>
-          <button type="button" className="btn-icon" onClick={() => run(() => approve(r))} disabled={busy}>
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={() => (r.kind === 'account_payment' ? setAllocating(true) : run(() => approve(r)))}
+            disabled={busy}
+          >
             <Check size={16} /> {busy ? 'Guardando...' : approveLabel(r, rows.length > 0)}
           </button>
         </div>

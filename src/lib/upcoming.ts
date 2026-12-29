@@ -16,6 +16,7 @@ export type UpcomingRow = {
   payerName: string | null
   honeymoon: boolean // pago del viaje (sale junto con los de la boda, con su etiqueta)
   owner: string | null // quién administra el gasto (solo ese lado puede registrar sus pagos)
+  fromPlanner: boolean // servicio que agregó el planner (con planner, la pareja sube comprobante)
 }
 
 // Dónde se ve el gasto de un vencimiento: Gastos o Luna de miel
@@ -55,7 +56,7 @@ export async function loadUpcoming(wedding: {
   const [itemsRes, totalsRes, paymentsRes] = await Promise.all([
     supabase
       .from('budget_items')
-      .select('id, concept, covered_by, settle_days_before_event, scope, owner')
+      .select('id, concept, covered_by, settle_days_before_event, scope, owner, from_planner')
       .eq('wedding_id', wedding.id),
     supabase
       .from('item_totals')
@@ -78,6 +79,7 @@ export type UpcomingItem = {
   settle_days_before_event: number | null
   scope: string
   owner?: string
+  from_planner?: boolean
 }
 export type UpcomingTotals = {
   id: string | null
@@ -119,6 +121,7 @@ export function computeUpcoming(
       payerName: p.paid_by,
       honeymoon: itemById.get(p.item_id)?.scope === 'honeymoon',
       owner: itemById.get(p.item_id)?.owner ?? null,
+      fromPlanner: itemById.get(p.item_id)?.from_planner ?? false,
     }))
 
   // 2) Liquidación calculada por "liquidar N días antes" (de la boda o del viaje), separada en pareja / tercero
@@ -135,7 +138,15 @@ export function computeUpcoming(
     const coupleLeft = (t?.couple_share ?? 0) - (t?.paid_by_couple ?? 0) - scheduled('couple')
     const thirdLeft = (t?.covered ?? 0) - (t?.paid_by_third_party ?? 0) - scheduled('third_party')
 
-    const base = { itemId: item.id, paymentId: null, concept: item.concept, due, honeymoon, owner: item.owner ?? null }
+    const base = {
+      itemId: item.id,
+      paymentId: null,
+      concept: item.concept,
+      due,
+      honeymoon,
+      owner: item.owner ?? null,
+      fromPlanner: item.from_planner ?? false,
+    }
     if (coupleLeft > 0)
       rows.push({ ...base, key: `liq-c-${item.id}`, amount: coupleLeft, payerType: 'couple', payerName: null })
     if (thirdLeft > 0)

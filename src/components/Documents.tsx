@@ -284,7 +284,9 @@ export function ReceiptField({
   onToggleRemove,
   file,
   onFile,
+  required = false,
 }: {
+  required?: boolean
   existing: Attachment[]
   removing: Set<string>
   onToggleRemove: (id: string) => void
@@ -294,7 +296,10 @@ export function ReceiptField({
   const [error, setError] = useState<string | null>(null)
   return (
     <div className="receipt-field">
-      <span className="field-label">Comprobante (opcional)</span>
+      <span className="field-label">{required ? 'Comprobante (obligatorio)' : 'Comprobante (opcional)'}</span>
+      {required && (
+        <p className="hint">Tu planner necesita el comprobante para confirmar que este servicio se está pagando.</p>
+      )}
       {existing.length > 0 && (
         <ul className="doc-list">
           {existing.map((a) => {

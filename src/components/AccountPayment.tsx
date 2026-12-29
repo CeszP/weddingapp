@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 import { formatDate, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 import { createRequest } from '../lib/requests'
+import { removeAbonoReceipt, uploadAbonoReceipt } from '../lib/documents'
+import { FilePicker } from './Documents'
 
 // Una cuenta: los gastos de un mismo proveedor, o todos los de quien registra (p. ej. todo lo del planner).
 // request: servicios del planner vistos por la pareja; el abono se le avisa y él lo confirma.
@@ -38,6 +40,8 @@ export default function AccountPaymentDialog(props: {
   const [paidOn, setPaidOn] = useState(todayISO())
   const [method, setMethod] = useState('')
   const [plan, setPlan] = useState<Plan | null>(null)
+  // Abono avisado al planner: el comprobante es obligatorio para que lo pueda confirmar
+  const [receipt, setReceipt] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,6 +52,7 @@ export default function AccountPaymentDialog(props: {
     setPaidOn(todayISO())
     setMethod('')
     setPlan(null)
+    setReceipt(null)
     setError(null)
     // Solo al abrir: si la lista de cuentas cambia mientras está abierto, no se reinicia lo escrito
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,11 +60,13 @@ export default function AccountPaymentDialog(props: {
 
   const account = accounts.find((a) => a.key === accountKey)
   const value = Number(amount)
-  const tooMuch = !!account && value > account.remaining + 0.005
+  // Con planner, un abono mayor a lo que falta se puede avisar: lo que sobre queda como saldo a favor
+  const over = !!account && value > account.remaining + 0.005
+  const tooMuch = over && !account?.request
 
   // Vista previa del reparto (la calcula la base, igual que al registrar); espera a que dejen de escribir
   useEffect(() => {
-    if (!open || !account || !(value > 0) || tooMuch) {
+    if (!open || !account || account.request || !(value > 0) || over) {
       setPlan(null)
       return
     }
@@ -76,7 +83,7 @@ export default function AccountPaymentDialog(props: {
       cancelled = true
       clearTimeout(t)
     }
-  }, [open, account, value, tooMuch, weddingId])
+  }, [open, account, value, over, weddingId])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -84,6 +91,17 @@ export default function AccountPaymentDialog(props: {
     setError(null)
     setBusy(true)
     if (account.request) {
+      if (!receipt) {
+        setBusy(false)
+        return setError(`Sube el comprobante del abono para que ${who} lo pueda confirmar.`)
+      }
+      let file
+      try {
+        file = await uploadAbonoReceipt(receipt, weddingId)
+      } catch (err) {
+        setBusy(false)
+        return setError(err instanceof Error ? err.message : 'No pudimos subir el comprobante.')
+      }
       const err = await createRequest({
         weddingId,
         kind: 'account_payment',
@@ -93,11 +111,15 @@ export default function AccountPaymentDialog(props: {
           method: method.trim() || null,
           items: account.itemIds,
           label: account.label,
+          ...file,
         },
         message: '',
       })
       setBusy(false)
-      if (err) return setError('No pudimos mandar el abono. Intenta de nuevo.')
+      if (err) {
+        await removeAbonoReceipt(file.receipt_path)
+        return setError('No pudimos mandar el abono. Intenta de nuevo.')
+      }
       onSaved(true)
       return onClose()
     }
@@ -115,7 +137,14 @@ export default function AccountPaymentDialog(props: {
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Abonar a cuenta" subtitle="Se reparte solo, primero lo que vence antes">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Abonar a cuenta"
+      subtitle={
+        account?.request ? `Lo confirma ${who} con tu comprobante` : 'Se reparte solo, primero lo que vence antes'
+      }
+    >
       <form onSubmit={submit} className="modal-form">
         <div className="modal-body">
           {error && <p className="error">{error}</p>}
@@ -158,9 +187,21 @@ export default function AccountPaymentDialog(props: {
           </div>
 
           {account?.request && (
-            <p className="form-note">
-              Estos servicios los administra {who}: le avisamos del abono y, cuando lo confirme, queda registrado.
-            </p>
+            <>
+              <div className="receipt-field">
+                <span className="field-label">Comprobante (obligatorio)</span>
+                <FilePicker file={receipt} onChange={setReceipt} label="Subir comprobante" />
+              </div>
+              <p className="form-note">
+                Estos servicios los administra {who}: le avisamos del abono y, cuando lo confirme con el comprobante,
+                queda registrado. {who.charAt(0).toUpperCase() + who.slice(1)} decide a qué servicios se aplica.
+              </p>
+              {over && (
+                <p className="form-note">
+                  Es más de lo que falta ({money(account.remaining)}): lo que sobre queda como saldo a favor.
+                </p>
+              )}
+            </>
           )}
           {tooMuch && account && (
             <p className="form-note warning-note">
@@ -195,7 +236,10 @@ export default function AccountPaymentDialog(props: {
           <button type="button" className="secondary" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" disabled={busy || !account || !(value > 0) || tooMuch}>
+          <button
+            type="submit"
+            disabled={busy || !account || !(value > 0) || tooMuch || (!!account?.request && !receipt)}
+          >
             {busy
               ? account?.request
                 ? 'Enviando...'

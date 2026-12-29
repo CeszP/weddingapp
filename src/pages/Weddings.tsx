@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Briefcase, CalendarHeart, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/useAuth'
-import { daysUntil, formatLongDate } from '../lib/dates'
+import { daysUntil, formatLongDate, todayISO } from '../lib/dates'
 import { createPlannerProfile, loadPlannerProfile } from '../lib/roles'
 import AccountMenu from '../components/AccountMenu'
 import Modal from '../components/Modal'
@@ -137,6 +137,7 @@ export default function Weddings() {
     e.preventDefault()
     if (!user) return
     setError(null)
+    if (eventDate && eventDate < todayISO()) return setError('La fecha de la boda no puede ser anterior a hoy.')
     setCreating(true)
 
     const { data, error } = await supabase
@@ -342,7 +343,8 @@ export default function Weddings() {
                 </label>
                 <label>
                   Fecha de la boda
-                  <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+                  {/* Solo de hoy en adelante */}
+                  <input type="date" min={todayISO()} value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
                 </label>
                 <label>
                   Invitados estimados
@@ -360,7 +362,7 @@ export default function Weddings() {
                     <select value={packageId} onChange={(e) => setPackageId(e.target.value)}>
                       <option value="">Sin paquete (cargo los servicios después)</option>
                       {packages.map((p) => {
-                        const t = packageTotals(p.items, Number(guestEstimate) || 0)
+                        const t = packageTotals(p.items, Number(guestEstimate) || 0, p.min_guests)
                         return (
                           <option key={p.id} value={p.id}>
                             {p.name} · {p.items.length} {p.items.length === 1 ? 'servicio' : 'servicios'}

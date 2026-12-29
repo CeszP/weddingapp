@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { Copy, Package as PackageIcon, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, Package as PackageIcon, Pencil, Plus, Trash2, UtensilsCrossed } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/useAuth'
 import { formatMoney } from '../lib/money'
 import { loadPlannerProfile } from '../lib/roles'
 import { fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
-import type { PackageItem, PackageWithItems } from '../lib/packages'
+import type { PackageDish, PackageItem, PackageWithItems } from '../lib/packages'
+import CategoryField from '../components/CategoryField'
 import AccountMenu from '../components/AccountMenu'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
 
 const DEFAULT_GUESTS = 100
 
-type Deleting = { kind: 'package'; pkg: PackageWithItems } | { kind: 'item'; item: PackageItem }
+type Deleting =
+  { kind: 'package'; pkg: PackageWithItems } | { kind: 'item'; item: PackageItem } | { kind: 'dish'; dish: PackageDish }
 
 // /paquetes — catálogo del planner. Se aplica a una boda al crearla o desde sus Gastos.
 export default function Packages() {
@@ -28,6 +30,7 @@ export default function Packages() {
 
   const [packageForm, setPackageForm] = useState<PackageWithItems | 'new' | null>(null)
   const [itemForm, setItemForm] = useState<{ pkg: PackageWithItems; item: PackageItem | null } | null>(null)
+  const [dishForm, setDishForm] = useState<{ pkg: PackageWithItems; dish: PackageDish | null } | null>(null)
   const [duplicating, setDuplicating] = useState<PackageWithItems | null>(null)
   const [deleting, setDeleting] = useState<Deleting | null>(null)
   const [busy, setBusy] = useState(false)
@@ -66,7 +69,9 @@ export default function Packages() {
     const { error } =
       deleting.kind === 'package'
         ? await supabase.from('planner_packages').delete().eq('id', deleting.pkg.id)
-        : await supabase.from('planner_package_items').delete().eq('id', deleting.item.id)
+        : deleting.kind === 'item'
+          ? await supabase.from('planner_package_items').delete().eq('id', deleting.item.id)
+          : await supabase.from('planner_package_dishes').delete().eq('id', deleting.dish.id)
     setBusy(false)
     if (error) return setDialogError(error.message)
     setDeleting(null)
@@ -129,7 +134,7 @@ export default function Packages() {
 
             <ul className="package-list">
               {packages.map((pkg) => {
-                const t = packageTotals(pkg.items, guestCount)
+                const t = packageTotals(pkg.items, guestCount, pkg.min_guests)
                 return (
                   <li key={pkg.id} className="card package-card">
                     <header className="card-head">
@@ -139,40 +144,16 @@ export default function Packages() {
                       </div>
                       <div className="package-figure">
                         <strong className="card-figure">{money(t.price)}</strong>
-                        {t.perGuest && <small>con {guestCount} invitados</small>}
+                        {t.perGuest && (
+                          <small>
+                            con {Math.max(guestCount, pkg.min_guests ?? 0)} invitados
+                            {pkg.min_guests != null && guestCount < pkg.min_guests && ' (mínimo)'}
+                          </small>
+                        )}
+                        {pkg.min_guests != null && (!t.perGuest || guestCount >= pkg.min_guests) && (
+                          <small>Mínimo {pkg.min_guests} invitados</small>
+                        )}
                         {t.couplePays > 0 && <small>+ {money(t.couplePays)} que paga la pareja</small>}
-                      </div>
-                      <div className="package-actions">
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => setPackageForm(pkg)}
-                          aria-label={`Editar ${pkg.name}`}
-                          title="Editar nombre y descripción"
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => setDuplicating(pkg)}
-                          aria-label={`Duplicar ${pkg.name}`}
-                          title="Duplicar"
-                        >
-                          <Copy size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => {
-                            setDialogError(null)
-                            setDeleting({ kind: 'package', pkg })
-                          }}
-                          aria-label={`Borrar ${pkg.name}`}
-                          title="Borrar"
-                        >
-                          <Trash2 size={16} />
-                        </button>
                       </div>
                     </header>
 
@@ -181,7 +162,7 @@ export default function Packages() {
                     ) : (
                       <ul className="package-items">
                         {pkg.items.map((item) => {
-                          const a = itemAmounts(item, guestCount)
+                          const a = itemAmounts(item, guestCount, pkg.min_guests)
                           const perGuest = item.pricing_model === 'per_guest'
                           return (
                             <li key={item.id}>
@@ -209,6 +190,7 @@ export default function Packages() {
                                   <strong>{money(a.price)}</strong>
                                   {a.cost != null && <small>costo {money(a.cost)}</small>}
                                 </span>
+                                <Pencil size={14} className="package-item-edit" aria-hidden />
                               </button>
                               <button
                                 type="button"
@@ -243,7 +225,73 @@ export default function Packages() {
                         ) : null}
                       </span>
                       <button type="button" className="link card-link" onClick={() => setItemForm({ pkg, item: null })}>
-                        + Servicio
+                        + Agregar servicio
+                      </button>
+                    </div>
+
+                    {/* Platillos: al aplicar el paquete pasan al banquete de la boda */}
+                    <div className="package-dishes">
+                      <h4>
+                        <UtensilsCrossed size={15} aria-hidden /> Banquete
+                      </h4>
+                      {pkg.dishes.length === 0 ? (
+                        <p className="card-caption">Sin platillos. Agrégalos para que pasen al banquete de la boda.</p>
+                      ) : (
+                        <ul className="package-items">
+                          {pkg.dishes.map((d) => (
+                            <li key={d.id}>
+                              <button
+                                type="button"
+                                className="package-item"
+                                onClick={() => setDishForm({ pkg, dish: d })}
+                                aria-label={`Editar el platillo ${d.name}`}
+                              >
+                                <span className="package-item-main">
+                                  <strong>{d.name}</strong>
+                                  {d.description && <small>{d.description}</small>}
+                                </span>
+                                <span className="package-item-amounts">
+                                  {d.price != null && <strong>{money(d.price)}</strong>}
+                                </span>
+                                <Pencil size={14} className="package-item-edit" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={() => {
+                                  setDialogError(null)
+                                  setDeleting({ kind: 'dish', dish: d })
+                                }}
+                                aria-label={`Quitar el platillo ${d.name}`}
+                                title="Quitar platillo"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <button type="button" className="link card-link" onClick={() => setDishForm({ pkg, dish: null })}>
+                        + Agregar platillo
+                      </button>
+                    </div>
+
+                    <div className="package-actions-row">
+                      <button type="button" className="secondary btn-sm btn-icon" onClick={() => setPackageForm(pkg)}>
+                        <Pencil size={15} aria-hidden /> Editar paquete
+                      </button>
+                      <button type="button" className="secondary btn-sm btn-icon" onClick={() => setDuplicating(pkg)}>
+                        <Copy size={15} aria-hidden /> Duplicar
+                      </button>
+                      <button
+                        type="button"
+                        className="link danger-link"
+                        onClick={() => {
+                          setDialogError(null)
+                          setDeleting({ kind: 'package', pkg })
+                        }}
+                      >
+                        <Trash2 size={15} aria-hidden /> Borrar paquete
                       </button>
                     </div>
                   </li>
@@ -287,10 +335,36 @@ export default function Packages() {
             item={itemForm.item}
             nextPosition={itemForm.pkg.items.length}
             guests={guestCount}
+            minGuests={itemForm.pkg.min_guests}
+            categories={[
+              ...new Set(
+                (packages ?? []).flatMap((p) => p.items.map((i) => i.category)).filter((c): c is string => !!c),
+              ),
+            ]}
             money={money}
             onCancel={() => setItemForm(null)}
             onSaved={() => {
               setItemForm(null)
+              reload()
+            }}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={dishForm !== null}
+        onClose={() => setDishForm(null)}
+        title={dishForm?.dish ? 'Editar platillo' : 'Nuevo platillo'}
+        subtitle={dishForm ? `Paquete ${dishForm.pkg.name}` : undefined}
+      >
+        {dishForm && (
+          <DishForm
+            packageId={dishForm.pkg.id}
+            dish={dishForm.dish}
+            nextPosition={dishForm.pkg.dishes.length}
+            onCancel={() => setDishForm(null)}
+            onSaved={() => {
+              setDishForm(null)
               reload()
             }}
           />
@@ -312,7 +386,13 @@ export default function Packages() {
 
       <ConfirmDialog
         open={deleting !== null}
-        title={deleting?.kind === 'package' ? `¿Borrar ${deleting.pkg.name}?` : '¿Quitar este servicio?'}
+        title={
+          deleting?.kind === 'package'
+            ? `¿Borrar ${deleting.pkg.name}?`
+            : deleting?.kind === 'dish'
+              ? '¿Quitar este platillo?'
+              : '¿Quitar este servicio?'
+        }
         confirmLabel={deleting?.kind === 'package' ? 'Borrar paquete' : 'Quitar'}
         danger
         busy={busy}
@@ -323,7 +403,7 @@ export default function Packages() {
         <p>
           {deleting?.kind === 'package'
             ? 'Se borra del catálogo. Las bodas donde ya lo aplicaste conservan sus servicios.'
-            : `${deleting?.kind === 'item' ? deleting.item.concept : ''} sale del paquete. Las bodas donde ya lo aplicaste no cambian.`}
+            : `${deleting?.kind === 'item' ? deleting.item.concept : deleting?.kind === 'dish' ? deleting.dish.name : ''} sale del paquete. Las bodas donde ya lo aplicaste no cambian.`}
         </p>
       </ConfirmDialog>
     </div>
@@ -341,6 +421,7 @@ function PackageForm(props: {
   const { pkg, bases, nextPosition, onCancel, onSaved } = props
   const [name, setName] = useState(pkg?.name ?? '')
   const [description, setDescription] = useState(pkg?.description ?? '')
+  const [minGuests, setMinGuests] = useState(pkg?.min_guests?.toString() ?? '')
   const [baseId, setBaseId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -350,7 +431,11 @@ function PackageForm(props: {
     e.preventDefault()
     setError(null)
     setBusy(true)
-    const row = { name: name.trim(), description: description.trim() || null }
+    const row = {
+      name: name.trim(),
+      description: description.trim() || null,
+      min_guests: Number(minGuests) > 0 ? Math.floor(Number(minGuests)) : null,
+    }
     if (pkg) {
       const { error } = await supabase.from('planner_packages').update(row).eq('id', pkg.id)
       setBusy(false)
@@ -363,7 +448,11 @@ function PackageForm(props: {
       if (!error && newId) {
         await supabase
           .from('planner_packages')
-          .update({ description: row.description ?? base.description, position: nextPosition })
+          .update({
+            description: row.description ?? base.description,
+            min_guests: row.min_guests ?? base.min_guests,
+            position: nextPosition,
+          })
           .eq('id', newId)
       }
       setBusy(false)
@@ -377,7 +466,7 @@ function PackageForm(props: {
       .single()
     setBusy(false)
     if (error) return setError(error.message)
-    onSaved({ ...data, items: [] })
+    onSaved({ ...data, items: [], dishes: [] })
   }
 
   return (
@@ -401,6 +490,21 @@ function PackageForm(props: {
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Opcional: para quién es, qué incluye..."
           />
+        </label>
+        <label>
+          Mínimo de invitados
+          <input
+            type="number"
+            min="1"
+            step="1"
+            inputMode="numeric"
+            value={minGuests}
+            onChange={(e) => setMinGuests(e.target.value)}
+            placeholder="Opcional"
+          />
+          <span className="field-hint">
+            Lo que cobras por invitado se calcula con al menos este número, aunque la pareja tenga menos invitados.
+          </span>
         </label>
         {!pkg && bases.length > 0 && (
           <label>
@@ -483,11 +587,15 @@ function ItemForm(props: {
   item: PackageItem | null
   nextPosition: number
   guests: number
+  minGuests: number | null
+  categories: string[]
   money: (n: number) => string
   onCancel: () => void
   onSaved: () => void
 }) {
-  const { packageId, item, nextPosition, guests, money, onCancel, onSaved } = props
+  const { packageId, item, nextPosition, money, categories, onCancel, onSaved } = props
+  // Lo que se cobra por invitado usa el mínimo del paquete si hay más invitados de prueba que eso
+  const guests = Math.max(props.guests, props.minGuests ?? 0)
   const [concept, setConcept] = useState(item?.concept ?? '')
   const [category, setCategory] = useState(item?.category ?? '')
   const [model, setModel] = useState(item?.pricing_model ?? 'fixed')
@@ -538,10 +646,7 @@ function ItemForm(props: {
               data-autofocus
             />
           </label>
-          <label>
-            Categoría
-            <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Opcional" />
-          </label>
+          <CategoryField value={category} onChange={setCategory} existing={categories} />
           <label>
             Modelo de precio
             <select value={model} onChange={(e) => setModel(e.target.value === 'per_guest' ? 'per_guest' : 'fixed')}>
@@ -594,22 +699,26 @@ function ItemForm(props: {
             <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Qué incluye, condiciones..." />
           </label>
         </div>
-        <div className="check-row">
-          <input
-            id="pkg-couple-pays"
-            type="checkbox"
-            checked={couplePays}
-            onChange={(e) => setCouplePays(e.target.checked)}
-            aria-describedby="pkg-couple-pays-hint"
-          />
-          <div>
-            <label htmlFor="pkg-couple-pays">Lo paga la pareja directo al proveedor</label>
-            <small id="pkg-couple-pays-hint">
-              Como la misa o los souvenirs: lo coordinas, pero no es cobro tuyo. Al aplicar el paquete queda como gasto
-              de la pareja (ella registra sus pagos y tú los ves) y no suma al precio del paquete.
-            </small>
+        {/* Ya no se ofrece en paquetes (se marca por servicio en cada boda); solo para desmarcar los que ya lo traían */}
+        {item?.couple_pays && (
+          <div className="check-row">
+            <input
+              id="pkg-couple-pays"
+              type="checkbox"
+              checked={couplePays}
+              onChange={(e) => setCouplePays(e.target.checked)}
+              aria-describedby="pkg-couple-pays-hint"
+            />
+            <div>
+              <label htmlFor="pkg-couple-pays">Lo paga la pareja directo al proveedor</label>
+              <small id="pkg-couple-pays-hint">
+                Como la misa o los souvenirs: lo coordinas, pero no es cobro tuyo. Al aplicar el paquete queda como
+                gasto de la pareja (ella registra sus pagos y tú los ves) y no suma al precio del paquete. Ahora esto se
+                marca dentro de cada boda; desmárcalo aquí para que el paquete solo tenga lo que tú cobras.
+              </small>
+            </div>
           </div>
-        </div>
+        )}
       </div>
       <footer className="modal-foot">
         <button type="button" className="secondary" onClick={onCancel}>
@@ -617,6 +726,84 @@ function ItemForm(props: {
         </button>
         <button type="submit" disabled={busy}>
           {busy ? 'Guardando...' : item ? 'Guardar' : 'Agregar servicio'}
+        </button>
+      </footer>
+    </form>
+  )
+}
+
+// Platillo del paquete: al aplicarlo a una boda pasa a su banquete (si aún no tiene uno con ese nombre)
+function DishForm(props: {
+  packageId: string
+  dish: PackageDish | null
+  nextPosition: number
+  onCancel: () => void
+  onSaved: () => void
+}) {
+  const { packageId, dish, nextPosition, onCancel, onSaved } = props
+  const [name, setName] = useState(dish?.name ?? '')
+  const [description, setDescription] = useState(dish?.description ?? '')
+  const [price, setPrice] = useState(dish?.price?.toString() ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    const row = {
+      name: name.trim(),
+      description: description.trim() || null,
+      price: price === '' ? null : Number(price),
+    }
+    const { error } = dish
+      ? await supabase.from('planner_package_dishes').update(row).eq('id', dish.id)
+      : await supabase.from('planner_package_dishes').insert({ ...row, package_id: packageId, position: nextPosition })
+    setBusy(false)
+    if (error) return setError(error.message)
+    onSaved()
+  }
+
+  return (
+    <form onSubmit={save} className="modal-form">
+      <div className="modal-body">
+        {error && <p className="error">{error}</p>}
+        <label>
+          Platillo
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Filete de res, pasta..."
+            required
+            data-autofocus
+          />
+        </label>
+        <label>
+          Descripción
+          <input
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Opcional: guarnición, salsa..."
+          />
+        </label>
+        <label>
+          Precio por platillo
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder="Opcional"
+          />
+        </label>
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="submit" disabled={busy || !name.trim()}>
+          {busy ? 'Guardando...' : dish ? 'Guardar' : 'Agregar platillo'}
         </button>
       </footer>
     </form>

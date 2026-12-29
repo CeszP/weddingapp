@@ -1,5 +1,6 @@
 // Mis bodas: el resumen de todas las bodas que organiza un planner, con sus cobros y pendientes.
 // Se lee todo de una vez (una consulta por tabla para todas las bodas) y se agrupa aquí.
+import { chargedGuests } from './packages'
 import { supabase } from './supabase'
 import { daysUntil } from './dates'
 import { areas, lockState } from './locks'
@@ -42,7 +43,7 @@ export async function loadPortfolio(
   const [items, totals, payments, costs, requests, groups, members, locks] = await Promise.all([
     supabase
       .from('budget_items')
-      .select('id, wedding_id, concept, covered_by, settle_days_before_event, scope, owner, pricing_model')
+      .select('id, wedding_id, concept, covered_by, settle_days_before_event, scope, owner, pricing_model, min_guests')
       .in('wedding_id', ids)
       .eq('owner', 'planner'),
     supabase
@@ -92,7 +93,7 @@ export async function loadPortfolio(
     for (const i of own) {
       const unit = costById.get(i.id)
       if (unit == null) continue
-      cost = (cost ?? 0) + (i.pricing_model === 'per_guest' ? unit * (w.guest_estimate ?? 0) : unit)
+      cost = (cost ?? 0) + (i.pricing_model === 'per_guest' ? unit * chargedGuests(w.guest_estimate, i.min_guests) : unit)
     }
 
     const upcoming = computeUpcoming(

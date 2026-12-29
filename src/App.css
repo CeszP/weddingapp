@@ -6225,3 +6225,149 @@ button.package-item:hover {
 .dash > .section-title:first-child {
   margin-top: 4px;
 }
+
+/* Paquetes: platillos y acciones con texto */
+.package-dishes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.package-dishes h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.package-dishes .card-link {
+  align-self: flex-start;
+}
+
+.package-item-edit {
+  flex-shrink: 0;
+  color: var(--text);
+  opacity: 0.6;
+}
+
+.package-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.package-actions-row .danger-link {
+  margin-left: auto;
+}
+
+/* Saldo a favor de la pareja (abonos sin aplicar) */
+.credits-note {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+.credits-note header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.credits-note header small {
+  color: var(--text-muted, inherit);
+  opacity: 0.8;
+}
+.credits-note ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.credits-note li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.credits-note li > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+.credits-note li small {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* Reparto de un abono por servicio */
+.alloc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.alloc-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.alloc-list li > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.alloc-list li small {
+  opacity: 0.75;
+}
+.alloc-list input {
+  width: 130px;
+}
+.request-receipt {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+/* Aplicar paquete: servicios que ya están en la boda */
+.duplicates {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.duplicates legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.duplicate-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.duplicate-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.duplicate-prices {
+  font-size: 0.9em;
+  opacity: 0.8;
+}

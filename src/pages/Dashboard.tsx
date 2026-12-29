@@ -17,6 +17,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
+import { chargedGuests } from '../lib/packages'
 import { supabase } from '../lib/supabase'
 import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
@@ -67,7 +68,7 @@ export default function Dashboard() {
           .eq('wedding_id', wedding.id),
         loadUpcoming(wedding),
         supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
-        supabase.from('budget_items').select('id, owner, pricing_model').eq('wedding_id', wedding.id),
+        supabase.from('budget_items').select('id, owner, pricing_model, min_guests').eq('wedding_id', wedding.id),
         planner
           ? supabase.from('planner_item_costs').select('item_id, internal_cost').eq('wedding_id', wedding.id)
           : Promise.resolve({ data: [], error: null }),
@@ -91,8 +92,9 @@ export default function Dashboard() {
       for (const r of plannerRows) {
         const unit = costById.get(r.id ?? '')
         if (unit == null) continue
-        const perGuest = itemById.get(r.id ?? '')?.pricing_model === 'per_guest'
-        cost = (cost ?? 0) + (perGuest ? unit * (wedding.guest_estimate ?? 0) : unit)
+        const item = itemById.get(r.id ?? '')
+        const perGuest = item?.pricing_model === 'per_guest'
+        cost = (cost ?? 0) + (perGuest ? unit * chargedGuests(wedding.guest_estimate, item?.min_guests) : unit)
       }
       setPlannerTotals({
         items: plannerRows.length,
