@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import Modal from './Modal'
 import { supabase } from '../lib/supabase'
 import { formatMoney } from '../lib/money'
-import { applyPackage, conceptKey, fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
+import { applyPackage, belowMinimum, conceptKey, fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
 import type { PackageWithItems } from '../lib/packages'
 
 // Aplicar un paquete del catálogo a una boda: sus servicios se copian y luego se ajustan aquí
@@ -94,7 +94,7 @@ export default function ApplyPackageDialog(props: {
           {packages && packages.length > 0 && (
             <div className="package-options" role="radiogroup" aria-label="Paquete">
               {packages.map((p) => {
-                const t = packageTotals(p.items, guests, p.min_guests)
+                const t = packageTotals(p.items, guests)
                 return (
                   <label key={p.id} className={`package-option ${selected === p.id ? 'on' : ''}`}>
                     <input
@@ -110,11 +110,12 @@ export default function ApplyPackageDialog(props: {
                     </span>
                     <span className="package-option-price">
                       <strong>{formatMoney(t.price, wedding.currency)}</strong>
-                      {t.perGuest && (
-                        <small>
-                          {p.min_guests && p.min_guests > guests
-                            ? `con el mínimo de ${p.min_guests} invitados`
-                            : `con ${guests} invitados`}
+                      {t.perGuest && <small>con {guests} invitados</small>}
+                      {p.min_guests != null && (
+                        <small className={belowMinimum(guests, p.min_guests) ? 'min-warning' : undefined}>
+                          {belowMinimum(guests, p.min_guests)
+                            ? `Pide mínimo ${p.min_guests} invitados`
+                            : `Mínimo ${p.min_guests} invitados`}
                         </small>
                       )}
                       {t.couplePays > 0 && (
@@ -147,6 +148,12 @@ export default function ApplyPackageDialog(props: {
               </p>
             </div>
           )}
+          {pkg && guests > 0 && belowMinimum(guests, pkg.min_guests) && (
+            <p className="form-note warning-note">
+              {pkg.name} pide mínimo {pkg.min_guests} invitados y esta boda tiene {guests}. Se calcula con {guests};
+              revisa con el proveedor si aún lo pueden ofrecer.
+            </p>
+          )}
           {duplicates.length > 0 && (
             <fieldset className="duplicates">
               <legend>
@@ -158,7 +165,7 @@ export default function ApplyPackageDialog(props: {
               <ul className="duplicate-list">
                 {duplicates.map(({ item, current }) => {
                   const key = conceptKey(item.concept)
-                  const next = itemAmounts(item, guests, pkg?.min_guests ?? null).price
+                  const next = itemAmounts(item, guests).price
                   const canReplace = current.owner === 'planner'
                   return (
                     <li key={item.id}>

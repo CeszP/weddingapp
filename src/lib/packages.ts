@@ -24,17 +24,16 @@ export async function fetchPackages(): Promise<{ packages: PackageWithItems[]; e
   }
 }
 
-/** Invitados con los que se cobra: nunca menos que el mínimo del paquete o del servicio */
-export const chargedGuests = (guests: number | null | undefined, min: number | null | undefined) =>
-  Math.max(guests ?? 0, min ?? 0)
+/**
+ * Mínimo de invitados: condición del proveedor (p. ej. "con menos de 130 no se renta el salón").
+ * No cambia lo que se cobra; solo se avisa si la boda queda por debajo.
+ */
+export const belowMinimum = (guests: number | null | undefined, min: number | null | undefined) =>
+  min != null && min > 0 && (guests ?? 0) < min
 
-/** Precio y costo de un servicio para cierto número de invitados (y el mínimo del paquete) */
-export function itemAmounts(
-  item: Pick<PackageItem, 'pricing_model' | 'amount' | 'internal_cost'>,
-  guests: number,
-  minGuests: number | null = null,
-) {
-  const k = item.pricing_model === 'per_guest' ? chargedGuests(guests, minGuests) : 1
+/** Precio y costo de un servicio para cierto número de invitados */
+export function itemAmounts(item: Pick<PackageItem, 'pricing_model' | 'amount' | 'internal_cost'>, guests: number) {
+  const k = item.pricing_model === 'per_guest' ? guests : 1
   return { price: item.amount * k, cost: item.internal_cost == null ? null : item.internal_cost * k }
 }
 
@@ -42,14 +41,14 @@ export function itemAmounts(
  * Total del paquete; el costo solo cuenta si todos sus servicios lo tienen (si no, el margen engañaría).
  * Lo que paga la pareja directo no es cobro del planner: va aparte (couplePays).
  */
-export function packageTotals(items: PackageItem[], guests: number, minGuests: number | null = null) {
+export function packageTotals(items: PackageItem[], guests: number) {
   let price = 0
   let cost = 0
   let couplePays = 0
   let missingCost = false
   const charged = items.filter((i) => !i.couple_pays)
   for (const i of items) {
-    const a = itemAmounts(i, guests, minGuests)
+    const a = itemAmounts(i, guests)
     if (i.couple_pays) {
       couplePays += a.price
       continue
@@ -66,8 +65,16 @@ export function packageTotals(items: PackageItem[], guests: number, minGuests: n
  * Aplica el paquete a la boda. replace: conceptos repetidos que se cambian por los del paquete
  * (los demás repetidos se dejan como están).
  */
-export async function applyPackage(weddingId: string, packageId: string, replace: string[] = []): Promise<string | null> {
-  const { error } = await supabase.rpc('apply_package', { p_wedding: weddingId, p_package: packageId, p_replace: replace })
+export async function applyPackage(
+  weddingId: string,
+  packageId: string,
+  replace: string[] = [],
+): Promise<string | null> {
+  const { error } = await supabase.rpc('apply_package', {
+    p_wedding: weddingId,
+    p_package: packageId,
+    p_replace: replace,
+  })
   if (!error) return null
   if (error.message.includes('not_allowed')) return 'Solo quien organiza la boda puede aplicar sus paquetes.'
   return error.message

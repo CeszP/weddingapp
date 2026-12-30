@@ -344,7 +344,12 @@ export default function Weddings() {
                 <label>
                   Fecha de la boda
                   {/* Solo de hoy en adelante */}
-                  <input type="date" min={todayISO()} value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+                  <input
+                    type="date"
+                    min={todayISO()}
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                  />
                 </label>
                 <label>
                   Invitados estimados
@@ -362,7 +367,7 @@ export default function Weddings() {
                     <select value={packageId} onChange={(e) => setPackageId(e.target.value)}>
                       <option value="">Sin paquete (cargo los servicios después)</option>
                       {packages.map((p) => {
-                        const t = packageTotals(p.items, Number(guestEstimate) || 0, p.min_guests)
+                        const t = packageTotals(p.items, Number(guestEstimate) || 0)
                         return (
                           <option key={p.id} value={p.id}>
                             {p.name} · {p.items.length} {p.items.length === 1 ? 'servicio' : 'servicios'}

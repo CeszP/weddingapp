@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/useAuth'
 import { formatMoney } from '../lib/money'
 import { loadPlannerProfile } from '../lib/roles'
-import { fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
+import { belowMinimum, fetchPackages, itemAmounts, packageTotals } from '../lib/packages'
 import type { PackageDish, PackageItem, PackageWithItems } from '../lib/packages'
 import CategoryField from '../components/CategoryField'
 import AccountMenu from '../components/AccountMenu'
@@ -134,7 +134,7 @@ export default function Packages() {
 
             <ul className="package-list">
               {packages.map((pkg) => {
-                const t = packageTotals(pkg.items, guestCount, pkg.min_guests)
+                const t = packageTotals(pkg.items, guestCount)
                 return (
                   <li key={pkg.id} className="card package-card">
                     <header className="card-head">
@@ -144,14 +144,12 @@ export default function Packages() {
                       </div>
                       <div className="package-figure">
                         <strong className="card-figure">{money(t.price)}</strong>
-                        {t.perGuest && (
-                          <small>
-                            con {Math.max(guestCount, pkg.min_guests ?? 0)} invitados
-                            {pkg.min_guests != null && guestCount < pkg.min_guests && ' (mínimo)'}
+                        {t.perGuest && <small>con {guestCount} invitados</small>}
+                        {pkg.min_guests != null && (
+                          <small className={belowMinimum(guestCount, pkg.min_guests) ? 'min-warning' : undefined}>
+                            Mínimo {pkg.min_guests} invitados
+                            {belowMinimum(guestCount, pkg.min_guests) && ' · no se alcanza'}
                           </small>
-                        )}
-                        {pkg.min_guests != null && (!t.perGuest || guestCount >= pkg.min_guests) && (
-                          <small>Mínimo {pkg.min_guests} invitados</small>
                         )}
                         {t.couplePays > 0 && <small>+ {money(t.couplePays)} que paga la pareja</small>}
                       </div>
@@ -162,7 +160,7 @@ export default function Packages() {
                     ) : (
                       <ul className="package-items">
                         {pkg.items.map((item) => {
-                          const a = itemAmounts(item, guestCount, pkg.min_guests)
+                          const a = itemAmounts(item, guestCount)
                           const perGuest = item.pricing_model === 'per_guest'
                           return (
                             <li key={item.id}>
@@ -335,7 +333,6 @@ export default function Packages() {
             item={itemForm.item}
             nextPosition={itemForm.pkg.items.length}
             guests={guestCount}
-            minGuests={itemForm.pkg.min_guests}
             categories={[
               ...new Set(
                 (packages ?? []).flatMap((p) => p.items.map((i) => i.category)).filter((c): c is string => !!c),
@@ -503,7 +500,8 @@ function PackageForm(props: {
             placeholder="Opcional"
           />
           <span className="field-hint">
-            Lo que cobras por invitado se calcula con al menos este número, aunque la pareja tenga menos invitados.
+            Si el salón o proveedor no se ofrece con menos invitados. No cambia el precio: se avisa cuando una boda no
+            lo alcanza.
           </span>
         </label>
         {!pkg && bases.length > 0 && (
@@ -587,15 +585,13 @@ function ItemForm(props: {
   item: PackageItem | null
   nextPosition: number
   guests: number
-  minGuests: number | null
   categories: string[]
   money: (n: number) => string
   onCancel: () => void
   onSaved: () => void
 }) {
   const { packageId, item, nextPosition, money, categories, onCancel, onSaved } = props
-  // Lo que se cobra por invitado usa el mínimo del paquete si hay más invitados de prueba que eso
-  const guests = Math.max(props.guests, props.minGuests ?? 0)
+  const guests = props.guests
   const [concept, setConcept] = useState(item?.concept ?? '')
   const [category, setCategory] = useState(item?.category ?? '')
   const [model, setModel] = useState(item?.pricing_model ?? 'fixed')

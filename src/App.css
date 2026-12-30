@@ -6371,3 +6371,19 @@ button.package-item:hover {
   font-size: 0.9em;
   opacity: 0.8;
 }
+
+/* Mínimo de invitados que pide un proveedor y no se alcanza */
+.min-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  font-size: 0.82em;
+  font-weight: 600;
+}
+.min-guests-note {
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warning-bg);
+}

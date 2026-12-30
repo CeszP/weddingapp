@@ -35,7 +35,7 @@ import AccountPaymentDialog from './AccountPayment'
 import CreditsNote from './Credits'
 import type { Account } from './AccountPayment'
 import type { CatalogEntry } from './CatalogConcept'
-import { chargedGuests, conceptKey, fetchPackages } from '../lib/packages'
+import { belowMinimum, conceptKey, fetchPackages } from '../lib/packages'
 import type { ChangeRequest } from '../lib/requests'
 import { ItemDocuments, ReceiptField } from './Documents'
 import type { Database } from '../lib/database.types'
@@ -149,8 +149,7 @@ function PaymentStatus({ payment: p }: { payment: Payment }) {
 // Renglón de contexto de la tarjeta: cómo se cobra el gasto
 function pricingSummary(item: BudgetItem, guests: number | null) {
   if (item.pricing_model === 'per_guest') {
-    const n = chargedGuests(guests, item.min_guests)
-    return n > (guests ?? 0) ? `Por invitado × ${n} (mínimo)` : `Por invitado × ${n}`
+    return `Por invitado × ${guests ?? 0}`
   }
   if (item.pricing_model === 'open') return 'Acumulativo'
   return 'Monto fijo'
@@ -460,19 +459,14 @@ function ItemFields({
               inputMode="numeric"
               value={value.min_guests}
               onChange={(e) => set({ min_guests: e.target.value })}
-              placeholder="Si se cobra un mínimo aunque vayan menos"
+              placeholder="Si el proveedor pide un mínimo de invitados"
             />
           </label>
         )}
         {value.pricing_model === 'per_guest' && value.amount && (
           <p className="form-note span-2">
-            ={' '}
-            {formatMoney(
-              Number(value.amount) * chargedGuests(guests, Number(value.min_guests) || null),
-              wedding.currency,
-            )}{' '}
-            con {chargedGuests(guests, Number(value.min_guests) || null)} invitados
-            {chargedGuests(guests, Number(value.min_guests) || null) > guests && ` (mínimo; hoy son ${guests})`}
+            = {formatMoney(Number(value.amount) * guests, wedding.currency)} con {guests} invitados
+            {belowMinimum(guests, Number(value.min_guests) || null) && ` · no alcanza el mínimo de ${value.min_guests}`}
           </p>
         )}
         {value.pricing_model === 'open' && (
@@ -1339,7 +1333,7 @@ export default function ExpenseBoard({
             unitCost == null
               ? null
               : item.pricing_model === 'per_guest'
-                ? unitCost * chargedGuests(wedding.guest_estimate, item.min_guests)
+                ? unitCost * (wedding.guest_estimate ?? 0)
                 : unitCost
 
           return (
@@ -1380,6 +1374,13 @@ export default function ExpenseBoard({
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
+                    {!trip &&
+                      item.pricing_model === 'per_guest' &&
+                      belowMinimum(wedding.guest_estimate, item.min_guests) && (
+                        <span className="min-warning">
+                          <TriangleAlert size={12} aria-hidden /> Pide mínimo {item.min_guests} invitados
+                        </span>
+                      )}
                   </div>
                   {docs.length > 0 && (
                     <span

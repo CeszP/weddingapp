@@ -1,6 +1,5 @@
 // Mis bodas: el resumen de todas las bodas que organiza un planner, con sus cobros y pendientes.
 // Se lee todo de una vez (una consulta por tabla para todas las bodas) y se agrupa aquí.
-import { chargedGuests } from './packages'
 import { supabase } from './supabase'
 import { daysUntil } from './dates'
 import { areas, lockState } from './locks'
@@ -93,7 +92,7 @@ export async function loadPortfolio(
     for (const i of own) {
       const unit = costById.get(i.id)
       if (unit == null) continue
-      cost = (cost ?? 0) + (i.pricing_model === 'per_guest' ? unit * chargedGuests(w.guest_estimate, i.min_guests) : unit)
+      cost = (cost ?? 0) + (i.pricing_model === 'per_guest' ? unit * (w.guest_estimate ?? 0) : unit)
     }
 
     const upcoming = computeUpcoming(

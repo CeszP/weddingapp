@@ -17,7 +17,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { chargedGuests } from '../lib/packages'
+import { belowMinimum } from '../lib/packages'
 import { supabase } from '../lib/supabase'
 import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
@@ -55,6 +55,8 @@ export default function Dashboard() {
   const [trip, setTrip] = useState<TripStats | null>(null)
   const [plannerTotals, setPlannerTotals] = useState<PlannerTotals | null>(null)
   const [sharedBudget, setSharedBudget] = useState<number | null>(null)
+  // Servicios por invitado cuyo proveedor pide más invitados de los que hay
+  const [underMin, setUnderMin] = useState<{ concept: string; min: number }[]>([])
   const [editingBudget, setEditingBudget] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -68,7 +70,10 @@ export default function Dashboard() {
           .eq('wedding_id', wedding.id),
         loadUpcoming(wedding),
         supabase.from('guest_groups').select('passes, attending_count, rsvp_status').eq('wedding_id', wedding.id),
-        supabase.from('budget_items').select('id, owner, pricing_model, min_guests').eq('wedding_id', wedding.id),
+        supabase
+          .from('budget_items')
+          .select('id, concept, owner, pricing_model, min_guests, scope')
+          .eq('wedding_id', wedding.id),
         planner
           ? supabase.from('planner_item_costs').select('item_id, internal_cost').eq('wedding_id', wedding.id)
           : Promise.resolve({ data: [], error: null }),
@@ -82,6 +87,16 @@ export default function Dashboard() {
         return
       }
       setSharedBudget(budgetRes.data ?? null)
+      setUnderMin(
+        (itemsRes.data ?? [])
+          .filter(
+            (i) =>
+              i.scope === 'wedding' &&
+              i.pricing_model === 'per_guest' &&
+              belowMinimum(wedding.guest_estimate, i.min_guests),
+          )
+          .map((i) => ({ concept: i.concept, min: i.min_guests ?? 0 })),
+      )
 
       const itemById = new Map((itemsRes.data ?? []).map((i) => [i.id, i]))
       const costById = new Map((costsRes.data ?? []).map((c) => [c.item_id, c.internal_cost]))
@@ -94,7 +109,7 @@ export default function Dashboard() {
         if (unit == null) continue
         const item = itemById.get(r.id ?? '')
         const perGuest = item?.pricing_model === 'per_guest'
-        cost = (cost ?? 0) + (perGuest ? unit * chargedGuests(wedding.guest_estimate, item?.min_guests) : unit)
+        cost = (cost ?? 0) + (perGuest ? unit * (wedding.guest_estimate ?? 0) : unit)
       }
       setPlannerTotals({
         items: plannerRows.length,
@@ -458,6 +473,14 @@ export default function Dashboard() {
           weddingId={wedding.id}
           onBasisChange={access.canManage ? applyBasis : undefined}
         />
+      )}
+      {underMin.length > 0 && (
+        <p className="form-note warning-note min-guests-note">
+          {underMin.length === 1
+            ? `${underMin[0].concept} pide mínimo ${underMin[0].min} invitados y hoy cuentan ${wedding.guest_estimate ?? 0}.`
+            : `Hoy cuentan ${wedding.guest_estimate ?? 0} invitados y no alcanzan el mínimo de: ${underMin.map((u) => `${u.concept} (${u.min})`).join(', ')}.`}{' '}
+          Revisen con el proveedor.
+        </p>
       )}
 
       <LocksCard />
