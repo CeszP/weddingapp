@@ -1,0 +1,66 @@
+# Respaldo diario de la base de Supabase (el plan gratis no guarda respaldos restaurables).
+# El repo es público: el respaldo se cifra antes de subirlo y nunca se imprime en el log.
+# Cómo configurarlo y restaurarlo: docs/respaldos.md
+name: Respaldo de la base
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # 3:00 a.m. hora del centro de México
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Revisar secretos
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Faltan los secretos SUPABASE_DB_URL o BACKUP_PASSPHRASE (ver docs/respaldos.md)"
+            exit 1
+          fi
+
+      # pg_dump debe ser de la misma versión mayor que la base (Postgres 17)
+      - name: Instalar pg_dump 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Respaldar y cifrar
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          stamp=$(date -u +%Y-%m-%d)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          # Toda la base (public, auth, storage...) en formato custom: se restaura por esquema con pg_restore
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges --file=lazo.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list lazo.dump > /dev/null
+          echo "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "lazo-$stamp.dump.gpg" lazo.dump
+          rm -f lazo.dump
+          ls -lh "lazo-$stamp.dump.gpg"
+
+      - name: Guardar respaldo
+        uses: actions/upload-artifact@v4
+        with:
+          name: lazo-${{ env.STAMP }}
+          path: lazo-${{ env.STAMP }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
