@@ -7795,3 +7795,34 @@ button.package-item:hover {
 .cover-full .invitation-top + .invitation-monogram {
   margin: 0 auto -10px;
 }
+
+/* Textos largos (sin espacios, links, etc.) se parten en vez de desbordar */
+.invitation,
+.envelope-screen {
+  overflow-wrap: anywhere;
+}
+
+.invitation > *,
+.invitation-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.invitation-frame {
+  overflow-x: hidden;
+}
+
+label .char-count {
+  align-self: flex-end;
+  margin-top: -2px;
+  font-size: 0.78rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  opacity: 0.7;
+}
+
+label .char-count.near {
+  color: #b4532a;
+  opacity: 1;
+}

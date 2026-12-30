@@ -108,6 +108,23 @@ function toForm(d: InvitationDetails): Form {
 // Texto vacío → null, para no guardar cadenas vacías
 const orNull = (s: string) => s.trim() || null
 
+// Topes de caracteres para que nada desborde la invitación
+const LIMITS = {
+  message: 600,
+  gifts_note: 300,
+  ceremony_name: 80,
+  reception_name: 80,
+  dress_code: 80,
+  ceremony_address: 160,
+  reception_address: 160,
+  ceremony_map_url: 500,
+  reception_map_url: 500,
+  hashtag: 40,
+}
+const ITEM_LABEL_MAX = 80
+const GIFT_LABEL_MAX = 40
+const URL_MAX = 500
+
 function hashtagValue(s: string) {
   const h = s.trim().replace(/\s+/g, '')
   return h ? (h.startsWith('#') ? h : `#${h}`) : null
@@ -229,8 +246,17 @@ export default function InvitationEditor() {
   const setDesign = (patch: Partial<Design>) => set({ design: { ...f.design, ...patch } })
   const field = (key: keyof Form) => ({
     value: f[key] as string,
+    maxLength: LIMITS[key as keyof typeof LIMITS],
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set({ [key]: e.target.value }),
   })
+  const counter = (key: 'message' | 'gifts_note') => {
+    const n = (f[key] as string).length
+    return (
+      <span className={`char-count${n >= LIMITS[key] * 0.9 ? ' near' : ''}`} aria-live="polite">
+        {n}/{LIMITS[key]}
+      </span>
+    )
+  }
 
   // Otra plantilla: su paleta, letra, portada y adornos; lo demás (monograma, orden, sobre...) se queda
   function pickTemplate(id: TemplateId) {
@@ -709,6 +735,7 @@ export default function InvitationEditor() {
               rows={4}
               placeholder="Con la bendición de Dios y de nuestros padres, tenemos el honor de invitarles..."
             />
+            {counter('message')}
           </label>
         </fieldset>
 
@@ -775,6 +802,7 @@ export default function InvitationEditor() {
                   set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })
                 }
                 placeholder="Cena, primer baile, fiesta..."
+                maxLength={ITEM_LABEL_MAX}
                 aria-label={`Momento ${i + 1}`}
                 required
               />
@@ -824,6 +852,7 @@ export default function InvitationEditor() {
               rows={2}
               placeholder="Lluvia de sobres, o los datos para una transferencia"
             />
+            {counter('gifts_note')}
           </label>
           {f.gifts.map((g, i) => (
             <div key={i} className="pair-row gift-row">
@@ -831,6 +860,7 @@ export default function InvitationEditor() {
                 value={g.label}
                 onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
                 placeholder="Liverpool"
+                maxLength={GIFT_LABEL_MAX}
                 aria-label={`Tienda ${i + 1}`}
                 required
               />
@@ -839,6 +869,7 @@ export default function InvitationEditor() {
                 value={g.url}
                 onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })}
                 placeholder="https://... (link a su mesa)"
+                maxLength={URL_MAX}
                 aria-label={`Link de la mesa ${i + 1}`}
               />
               <button
