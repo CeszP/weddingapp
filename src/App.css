@@ -4319,11 +4319,12 @@ a.portfolio-stat.attention:hover {
   border-top: none;
 }
 
+/* Concepto | montos | lápiz: los montos quedan en una columna alineada en todos los renglones */
 button.package-item {
   flex: 1;
   min-width: 0;
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
   align-items: center;
   gap: 12px;
   padding: 10px 8px;
@@ -4364,7 +4365,8 @@ button.package-item:hover {
 
 .package-item-amounts {
   align-items: flex-end;
-  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* Aplicar paquete: opciones como tarjetas seleccionables */
@@ -6403,4 +6405,9 @@ button.package-item:hover {
 .same-day-note svg {
   flex: none;
   margin-top: 2px;
+}
+@media (max-width: 480px) {
+  button.package-item {
+    grid-template-columns: minmax(0, 1fr) 112px auto;
+  }
 }
