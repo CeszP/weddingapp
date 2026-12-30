@@ -220,7 +220,8 @@ export function designStyle(template: TemplateId, d: Design): CSSProperties {
 
 export function designClass(template: TemplateId, d: Design) {
   const divider = d.divider === 'template' ? '' : ` orn-${d.divider}`
-  return `tpl-${template} cover-${effectiveCover(template, d)}${divider}`
+  const dark = activePalette(template, d).dark ? ' inv-dark' : ''
+  return `tpl-${template} cover-${effectiveCover(template, d)}${divider}${dark}`
 }
 
 /** "Ana & Luis" → "A & L"; "Albertana y Federico" → "A & F" */

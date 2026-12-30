@@ -7,6 +7,7 @@ import type { InvitationDetails } from '../lib/invitation'
 import { asTemplate, loadFont } from '../lib/templates'
 import { asDesign, designClass, designStyle, effectiveFont, initials } from '../lib/design'
 import type { MonogramId, SectionId } from '../lib/design'
+import Envelope from './Envelope'
 
 type Props = {
   weddingName: string
@@ -30,7 +31,8 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   const template = asTemplate(d.template)
   const design = asDesign(d.design)
   const font = effectiveFont(template, design)
-  const [envelope, setEnvelope] = useState<'closed' | 'opening' | 'open'>(design.envelope ? 'closed' : 'open')
+  // closed: se ve el sobre; revealed: se acaba de abrir (la invitación entra con un fundido); open: sin sobre
+  const [envelope, setEnvelope] = useState<'closed' | 'revealed' | 'open'>(design.envelope ? 'closed' : 'open')
 
   useEffect(() => loadFont(font), [font])
   // En el editor: al prender el sobre se vuelve a cerrar para verlo
@@ -39,27 +41,17 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   const className = `invitation ${designClass(template, design)}`
   const style = designStyle(template, design)
 
-  function open() {
-    const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    setEnvelope('opening')
-    window.setTimeout(() => setEnvelope('open'), instant ? 0 : 1100)
-  }
-
-  if (envelope !== 'open') {
+  if (envelope === 'closed') {
     return (
-      <div className={`${className} envelope-screen`} style={style}>
-        <p className="envelope-to">{groupName}</p>
-        <div className={`envelope ${envelope}`} aria-hidden>
-          <span className="envelope-back" />
-          <span className="envelope-letter">{weddingName}</span>
-          <span className="envelope-front" />
-          <span className="envelope-flap" />
-          <span className="envelope-seal">{initials(weddingName)}</span>
-        </div>
-        <button type="button" onClick={open} disabled={envelope === 'opening'}>
-          Abrir invitación
-        </button>
-      </div>
+      <Envelope
+        className={className}
+        style={style}
+        groupName={groupName}
+        weddingName={weddingName}
+        dateText={eventDate ? formatFullDate(eventDate) : null}
+        initials={initials(weddingName)}
+        onOpened={() => setEnvelope('revealed')}
+      />
     )
   }
 
@@ -155,7 +147,7 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   }
 
   return (
-    <article className={className} style={style}>
+    <article className={`${className}${envelope === 'revealed' ? ' invitation-enter' : ''}`} style={style}>
       {/* Portada y nombres juntos: según la portada, los nombres van debajo o encima de la foto */}
       <div className={`invitation-top ${cover ? '' : 'no-cover'}`}>
         {cover ? (
