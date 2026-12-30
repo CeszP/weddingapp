@@ -9,7 +9,7 @@ import type { Database } from '../lib/database.types'
 
 type Credit = Database['public']['Tables']['wedding_credits']['Row']
 
-// Saldo a favor de la pareja (abonos que el planner no aplicó a un servicio). Ambos lo ven;
+// Fondo sin asignar: abonos de la pareja que el planner aún no destina a un servicio. Ambos lo ven;
 // el planner lo aplica cuando quiera.
 export default function CreditsNote(props: {
   weddingId: string
@@ -48,8 +48,8 @@ export default function CreditsNote(props: {
     <section className="credits-note">
       <header>
         <Wallet size={16} aria-hidden />
-        <strong>Saldo a favor de la pareja: {money(total)}</strong>
-        {!canApply && <small>{props.plannerName ?? 'Su planner'} lo aplicará a sus servicios.</small>}
+        <strong>Fondo sin asignar: {money(total)}</strong>
+        {!canApply && <small>{props.plannerName ?? 'Su planner'} lo destina al servicio que se necesite.</small>}
       </header>
       <ul>
         {credits.map((c) => {
@@ -76,7 +76,7 @@ export default function CreditsNote(props: {
               )}
               {canApply && (
                 <button type="button" className="secondary" onClick={() => setApplying(c)}>
-                  Aplicar
+                  Asignar
                 </button>
               )}
             </li>
@@ -88,10 +88,10 @@ export default function CreditsNote(props: {
         weddingId={weddingId}
         currency={currency}
         amount={Number(applying?.remaining ?? 0)}
-        title="Aplicar saldo a favor"
+        title="Asignar del fondo"
         allowCredit={false}
         itemIds={null}
-        confirmLabel="Aplicar"
+        confirmLabel="Asignar"
         onConfirm={async (mode, allocation) => {
           if (!applying) return null
           const { error } = await supabase.rpc('apply_wedding_credit', {

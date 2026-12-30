@@ -17,15 +17,15 @@ export function allocateError(message: string) {
   return 'No pudimos guardar el reparto. Intenta de nuevo.'
 }
 
-// El planner decide a dónde va un dinero de la pareja (abono avisado o saldo a favor):
-// solo (lo que vence antes), por servicio, o dejarlo como saldo a favor para después.
+// El planner decide a dónde va un dinero de la pareja. Abono nuevo: repartirlo solo (lo que vence
+// antes) o dejarlo en el fondo sin asignar. Del fondo: destinarlo al servicio que necesite, o repartirlo solo.
 export default function AllocateDialog(props: {
   open: boolean
   weddingId: string
   currency: string
   amount: number
   title: string
-  /** Solo para abonos nuevos: se puede dejar todo como saldo a favor */
+  /** Abono nuevo: repartir solo o dejarlo en el fondo. Si no (dinero del fondo): elegir servicios o repartir solo */
   allowCredit: boolean
   /** Servicios a los que iba el abono (auto reparte entre ellos); null = todos los del planner */
   itemIds: string[] | null
@@ -36,14 +36,14 @@ export default function AllocateDialog(props: {
   const { open, weddingId, currency, amount, allowCredit, itemIds, onConfirm, onClose } = props
   const money = (n: number) => formatMoney(n, currency)
   const [rows, setRows] = useState<Row[]>([])
-  const [mode, setMode] = useState<AllocMode>('auto')
+  const [mode, setMode] = useState<AllocMode>(allowCredit ? 'auto' : 'manual')
   const [parts, setParts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
-    setMode('auto')
+    setMode(allowCredit ? 'auto' : 'manual')
     setParts({})
     setError(null)
     let cancelled = false
@@ -104,11 +104,15 @@ export default function AllocateDialog(props: {
     onClose()
   }
 
-  const modes: { value: AllocMode; label: string }[] = [
-    { value: 'auto', label: 'Repartir solo' },
-    { value: 'manual', label: 'Elegir servicios' },
-    ...(allowCredit ? [{ value: 'credit' as const, label: 'Saldo a favor' }] : []),
-  ]
+  const modes: { value: AllocMode; label: string }[] = allowCredit
+    ? [
+        { value: 'auto', label: 'Repartir solo' },
+        { value: 'credit', label: 'Dejar en el fondo' },
+      ]
+    : [
+        { value: 'manual', label: 'Elegir servicios' },
+        { value: 'auto', label: 'Repartir solo' },
+      ]
 
   return (
     <Modal open={open} onClose={onClose} title={props.title} subtitle={`${money(amount)} por aplicar`}>
@@ -138,7 +142,8 @@ export default function AllocateDialog(props: {
           )}
           {mode === 'credit' && (
             <p className="form-note">
-              El abono queda registrado como saldo a favor de la pareja. Lo aplicas a un servicio cuando quieras.
+              El abono queda registrado en el fondo de la pareja, sin asignar a ningún servicio. Lo destinas al que
+              necesites cuando quieras.
             </p>
           )}
           {mode === 'manual' &&
@@ -178,8 +183,8 @@ export default function AllocateDialog(props: {
           {!overTotal && mode !== 'credit' && leftover > 0.005 && (
             <p className="form-note">
               {allowCredit
-                ? `Quedan ${money(leftover)} como saldo a favor de la pareja.`
-                : `Quedan ${money(leftover)} de saldo a favor para después.`}
+                ? `Quedan ${money(leftover)} en el fondo sin asignar.`
+                : `Quedan ${money(leftover)} en el fondo para después.`}
             </p>
           )}
         </div>

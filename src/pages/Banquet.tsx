@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { MessageSquarePlus, Pencil, Plus, Printer, Search, Trash2, TriangleAlert, Utensils, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatMoney } from '../lib/money'
@@ -65,7 +65,8 @@ export default function Banquet() {
   const [asking, setAsking] = useState<Person | null>(null)
   const approvedCount = requests.filter((r) => r.status === 'approved').length
   // Planner: los platillos de sus paquetes, sin repetir nombre, para elegirlos al agregar uno
-  const [packageDishes, setPackageDishes] = useState<PackageDish[]>([])
+  // null = aún no carga (o no es planner)
+  const [packageDishes, setPackageDishes] = useState<PackageDish[] | null>(null)
   useEffect(() => {
     if (access.role !== 'planner') return
     supabase
@@ -621,7 +622,10 @@ export default function Banquet() {
             weddingId={wedding.id}
             option={optionForm === 'new' ? null : optionForm}
             nextPosition={menu.length}
-            suggestions={packageDishes.filter((d) => !menu.some((m) => conceptKey(m.name) === conceptKey(d.name)))}
+            suggestions={(packageDishes ?? []).filter(
+              (d) => !menu.some((m) => conceptKey(m.name) === conceptKey(d.name)),
+            )}
+            noPackageDishes={packageDishes !== null && packageDishes.length === 0}
             onCancel={() => setOptionForm(null)}
             onSaved={() => {
               setOptionForm(null)
@@ -672,10 +676,12 @@ function OptionForm(props: {
   nextPosition: number
   /** Planner: platillos de sus paquetes para no escribirlos de nuevo */
   suggestions?: PackageDish[]
+  /** Planner sin platillos en sus paquetes: se le dice dónde agregarlos */
+  noPackageDishes?: boolean
   onCancel: () => void
   onSaved: () => void
 }) {
-  const { weddingId, option, nextPosition, suggestions = [], onCancel, onSaved } = props
+  const { weddingId, option, nextPosition, suggestions = [], noPackageDishes = false, onCancel, onSaved } = props
   const [name, setName] = useState(option?.name ?? '')
   const [description, setDescription] = useState(option?.description ?? '')
   const [price, setPrice] = useState(option?.price?.toString() ?? '')
@@ -699,6 +705,12 @@ function OptionForm(props: {
     <form onSubmit={save} className="modal-form">
       <div className="modal-body">
         {error && <p className="error">{error}</p>}
+        {!option && noPackageDishes && (
+          <p className="field-hint">
+            Agrega platillos a tus paquetes para elegirlos aquí sin escribirlos de nuevo.{' '}
+            <Link to="/paquetes">Ir a Paquetes →</Link>
+          </p>
+        )}
         {!option && suggestions.length > 0 && (
           <label>
             De tus paquetes

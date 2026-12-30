@@ -151,7 +151,8 @@ export function RequestCard({
       )}
       {canResolve && r.kind === 'account_payment' && (
         <p className="form-note">
-          Revisa el comprobante y confírmalo cuando te llegue el dinero. Tú decides a qué servicios se aplica.
+          Revisa el comprobante y confírmalo cuando te llegue el dinero. Puedes repartirlo solo o dejarlo en el fondo
+          para destinarlo después.
         </p>
       )}
       {r.kind === 'account_payment' && (

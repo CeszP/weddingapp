@@ -60,7 +60,7 @@ export default function AccountPaymentDialog(props: {
 
   const account = accounts.find((a) => a.key === accountKey)
   const value = Number(amount)
-  // Con planner, un abono mayor a lo que falta se puede avisar: lo que sobre queda como saldo a favor
+  // Con planner, un abono mayor a lo que falta se puede avisar: lo que sobre queda en el fondo sin asignar
   const over = !!account && value > account.remaining + 0.005
   const tooMuch = over && !account?.request
 
@@ -194,11 +194,12 @@ export default function AccountPaymentDialog(props: {
               </div>
               <p className="form-note">
                 Estos servicios los administra {who}: le avisamos del abono y, cuando lo confirme con el comprobante,
-                queda registrado. {who.charAt(0).toUpperCase() + who.slice(1)} decide a qué servicios se aplica.
+                queda registrado. {who.charAt(0).toUpperCase() + who.slice(1)} lo reparte entre sus servicios o lo deja
+                en un fondo para usarlo después.
               </p>
               {over && (
                 <p className="form-note">
-                  Es más de lo que falta ({money(account.remaining)}): lo que sobre queda como saldo a favor.
+                  Es más de lo que falta ({money(account.remaining)}): lo que sobre queda en el fondo sin asignar.
                 </p>
               )}
             </>
