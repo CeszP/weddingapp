@@ -7723,3 +7723,70 @@ button.package-item:hover {
 .envelope-screen.opening .seal-whole {
   visibility: hidden;
 }
+
+/* Adorno elegido (Premium): la silueta toma el color de acento de la paleta */
+.invitation.orn-icon .invitation-section::before,
+.invitation.orn-icon .invitation-ornament {
+  content: '';
+  display: block;
+  flex: none;
+  align-self: center;
+  width: var(--orn-w);
+  height: var(--orn-h);
+  margin: 0 auto 22px;
+  background: var(--accent);
+  -webkit-mask: var(--orn) center / contain no-repeat;
+  mask: var(--orn) center / contain no-repeat;
+  opacity: 0.85;
+}
+
+.invitation.orn-icon .invitation-ornament {
+  margin: -8px auto -6px;
+}
+
+/* Sin iconitos en los títulos */
+.invitation.no-icons .invitation-section h2 svg {
+  display: none;
+}
+
+/* Selector de separador: muestra el adorno con los colores de la plantilla */
+.ornament-grid {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+
+.ornament-grid .choice {
+  align-items: center;
+  text-align: center;
+}
+
+.orn-preview {
+  display: block;
+  width: 96px;
+  height: 20px;
+  background: var(--sample-color, var(--accent));
+  -webkit-mask: var(--orn, none) center / contain no-repeat;
+  mask: var(--orn, none) center / contain no-repeat;
+}
+
+/* "De la plantilla" sin silueta propia (Clásica, Minimalista): una línea */
+.orn-preview.as-line {
+  height: 1px;
+  width: 72px;
+  margin: 9.5px 0;
+  -webkit-mask: none;
+  mask: none;
+}
+
+.orn-preview.as-none {
+  background: none;
+  border-top: 1px dashed var(--border);
+  height: 0;
+  width: 72px;
+  margin: 10px 0;
+}
+
+/* Etiqueta Premium centrada en chips y en las tarjetas de adorno */
+.chip-row .choice .badge-premium,
+.ornament-grid .choice .badge-premium {
+  align-self: center;
+}

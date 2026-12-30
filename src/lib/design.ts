@@ -5,9 +5,12 @@ import type { CSSProperties } from 'react'
 import { covers, fonts, getFont, getTemplate } from './templates'
 import type { Json } from './database.types'
 import type { CoverId, FontId, Palette, TemplateId } from './templates'
+import { isOrnament, ornaments, ornamentVars } from './ornaments'
+import type { OrnamentId } from './ornaments'
 
 export type SectionId = 'ceremony' | 'reception' | 'itinerary' | 'dress' | 'gifts' | 'gallery' | 'hashtag'
-export type Divider = 'template' | 'line' | 'none'
+/** De la plantilla, línea, ninguno (gratis) o un adorno (Premium) */
+export type Divider = 'template' | 'line' | 'none' | OrnamentId
 export type MonogramId = 'none' | 'circle' | 'line' | 'wreath' | 'seal' | 'custom'
 
 export const monograms: { id: MonogramId; name: string; premium: boolean }[] = [
@@ -43,6 +46,8 @@ export type Design = {
   /** Monograma propio (Premium): ruta en invitation-covers, 800 × 800 con fondo transparente */
   monogramImage: string | null
   divider: Divider
+  /** Iconitos junto a los títulos de las secciones */
+  icons: boolean
   countdown: boolean
   order: SectionId[]
   envelope: boolean
@@ -56,6 +61,7 @@ export const emptyDesign: Design = {
   monogram: 'none',
   monogramImage: null,
   divider: 'template',
+  icons: true,
   countdown: true,
   order: defaultOrder,
   envelope: false,
@@ -76,7 +82,8 @@ export function asDesign(value: unknown): Design {
       v.monogram === true ? 'circle' : monograms.some((m) => m.id === v.monogram) ? (v.monogram as MonogramId) : 'none',
     // monogram_image en la base; monogramImage en un borrador guardado en la pestaña
     monogramImage: [v.monogram_image, v.monogramImage].find((x): x is string => typeof x === 'string') ?? null,
-    divider: v.divider === 'line' || v.divider === 'none' ? v.divider : 'template',
+    divider: v.divider === 'line' || v.divider === 'none' || isOrnament(v.divider) ? v.divider : 'template',
+    icons: v.icons !== false,
     countdown: v.countdown !== false,
     order: [...new Set([...order, ...defaultOrder])],
     envelope: v.envelope === true,
@@ -96,6 +103,7 @@ export function designRow(template: TemplateId, d: Design) {
     if (d.monogramImage) Object.assign(row, { monogram: 'custom', monogram_image: d.monogramImage })
   } else if (d.monogram !== 'none') row.monogram = d.monogram
   if (d.divider !== 'template') row.divider = d.divider
+  if (!d.icons) row.icons = false
   if (!d.countdown) row.countdown = false
   if (d.order.join() !== defaultOrder.join()) row.order = d.order
   if (d.envelope) row.envelope = true
@@ -106,7 +114,7 @@ export const effectiveFont = (template: TemplateId, d: Design) => d.font ?? getT
 export const effectiveCover = (template: TemplateId, d: Design) => d.cover ?? getTemplate(template).cover
 
 // ===== Premium =====
-// Misma regla que invitation_premium_features en la base (0036_monogram_styles.sql).
+// Misma regla que invitation_premium_features en la base (0038_ornaments.sql).
 export function premiumFeatures(template: TemplateId, design: Design, gallery: string[]): string[] {
   const row = designRow(template, design)
   const out: string[] = []
@@ -117,6 +125,7 @@ export function premiumFeatures(template: TemplateId, design: Design, gallery: s
   if (row.envelope) out.push('envelope')
   if (monograms.some((m) => m.premium && m.id === row.monogram)) out.push(`monogram:${row.monogram}`)
   if (gallery.length > 0) out.push('gallery')
+  if (isOrnament(row.divider)) out.push(`divider:${row.divider}`)
   return out
 }
 
@@ -128,6 +137,7 @@ export function featureLabel(feature: string) {
   if (kind === 'cover') return 'la portada con foto completa'
   if (kind === 'envelope') return 'el sobre animado'
   if (kind === 'gallery') return 'la galería'
+  if (kind === 'divider') return `el adorno ${ornaments.find((o) => o.id === id)?.name ?? id}`
   if (kind === 'monogram')
     return id === 'custom'
       ? 'su propio monograma'
@@ -215,13 +225,14 @@ export function designStyle(template: TemplateId, d: Design): CSSProperties {
   if (d.font && d.font !== t.font) {
     Object.assign(vars, { '--inv-names-transform': 'none', '--inv-names-spacing': 'normal' }, getFont(d.font).vars)
   }
+  if (isOrnament(d.divider)) Object.assign(vars, ornamentVars(d.divider))
   return vars as CSSProperties
 }
 
 export function designClass(template: TemplateId, d: Design) {
-  const divider = d.divider === 'template' ? '' : ` orn-${d.divider}`
+  const divider = d.divider === 'template' ? '' : isOrnament(d.divider) ? ' orn-icon' : ` orn-${d.divider}`
   const dark = activePalette(template, d).dark ? ' inv-dark' : ''
-  return `tpl-${template} cover-${effectiveCover(template, d)}${divider}${dark}`
+  return `tpl-${template} cover-${effectiveCover(template, d)}${divider}${dark}${d.icons ? '' : ' no-icons'}`
 }
 
 /** "Ana & Luis" → "A & L"; "Albertana y Federico" → "A & F" */

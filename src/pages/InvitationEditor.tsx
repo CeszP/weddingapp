@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { ChangeEvent, CSSProperties, FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -32,6 +32,7 @@ import {
   sectionNames,
 } from '../lib/design'
 import type { Design, Divider, SectionId } from '../lib/design'
+import { isOrnament, ornaments, ornamentVars } from '../lib/ornaments'
 import { billingErrorMessage, premiumPriceLabel } from '../lib/billing'
 import { PaymentBanner, PremiumDialog, usePaymentReturn } from '../components/Premium'
 import type { WeddingContext } from './WeddingLayout'
@@ -138,11 +139,15 @@ function toRow(f: Form, weddingId: string) {
   }
 }
 
-const dividers: { id: Divider; name: string }[] = [
+const dividers: { id: Divider; name: string; premium?: boolean }[] = [
   { id: 'template', name: 'De la plantilla' },
   { id: 'line', name: 'Línea' },
   { id: 'none', name: 'Ninguno' },
+  ...ornaments.map((o) => ({ ...o, premium: true })),
 ]
+
+// Plantillas cuyo separador es solo una línea
+const lineOnlyTemplates: TemplateId[] = ['clasica', 'minimalista', 'moderna']
 
 function PremiumBadge() {
   return (
@@ -261,6 +266,7 @@ export default function InvitationEditor() {
     if (design.font && locked(`font:${design.font}`)) design.font = null
     if (design.cover === 'full' && locked('cover:full')) design.cover = null
     if (design.envelope && locked('envelope')) design.envelope = false
+    if (isOrnament(design.divider) && locked(`divider:${design.divider}`)) design.divider = 'template'
     if (locked(`monogram:${design.monogram}`) && monograms.some((m) => m.premium && m.id === design.monogram)) {
       design.monogram = 'circle'
     }
@@ -629,7 +635,19 @@ export default function InvitationEditor() {
               <label htmlFor="inv-countdown">Cuenta regresiva ("Faltan 120 días")</label>
             </div>
           </div>
-          <div className="chip-row" role="radiogroup" aria-label="Separador entre secciones">
+          <div className="check-row">
+            <input
+              id="inv-icons"
+              type="checkbox"
+              checked={f.design.icons}
+              onChange={(e) => setDesign({ icons: e.target.checked })}
+            />
+            <div>
+              <label htmlFor="inv-icons">Iconitos en los títulos (Ceremonia, Recepción...)</label>
+            </div>
+          </div>
+          <p className="field-hint">Separador entre secciones</p>
+          <div className="choice-grid ornament-grid" role="radiogroup" aria-label="Separador entre secciones">
             {dividers.map((dv) => (
               <label key={dv.id} className="choice">
                 <input
@@ -638,7 +656,26 @@ export default function InvitationEditor() {
                   checked={f.design.divider === dv.id}
                   onChange={() => setDesign({ divider: dv.id })}
                 />
-                <strong>Separador: {dv.name.toLowerCase()}</strong>
+                <span
+                  className={
+                    dv.id === 'template'
+                      ? `orn-preview tpl-${f.template}${lineOnlyTemplates.includes(f.template) ? ' as-line' : ''}`
+                      : dv.id === 'line'
+                        ? 'orn-preview as-line'
+                        : dv.id === 'none'
+                          ? 'orn-preview as-none'
+                          : 'orn-preview'
+                  }
+                  style={
+                    {
+                      '--sample-color': f.design.color ?? tpl.palettes[f.design.palette]?.accent,
+                      ...(isOrnament(dv.id) ? ornamentVars(dv.id) : {}),
+                    } as CSSProperties
+                  }
+                  aria-hidden
+                />
+                <strong>{dv.name}</strong>
+                {dv.premium && locked(`divider:${dv.id}`) && <PremiumBadge />}
               </label>
             ))}
           </div>
