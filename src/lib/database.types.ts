@@ -1518,6 +1518,17 @@ export type Database = {
         Args: { p_amount?: number; p_items: string[]; p_wedding: string }
         Returns: Json
       }
+      planner_abono: {
+        Args: {
+          p_amount: number
+          p_items: string[]
+          p_method: string
+          p_mode: string
+          p_paid_on: string
+          p_wedding: string
+        }
+        Returns: number
+      }
       planner_quota: { Args: Record<PropertyKey, never>; Returns: Json }
       remove_day_photo: {
         Args: { p_guest_key: string; p_id: string }

@@ -28,17 +28,20 @@ export default function AccountPaymentDialog(props: {
   currency: string
   accounts: Account[]
   plannerName: string | null
+  /** Lo registra el planner en sus servicios: lo reparte solo o lo deja en el fondo sin asignar */
+  asPlanner?: boolean
   onClose: () => void
   /** requested: se mandó al planner para que lo confirme (no se registró todavía) */
   onSaved: (requested: boolean) => void
 }) {
-  const { open, weddingId, currency, accounts, plannerName, onClose, onSaved } = props
+  const { open, weddingId, currency, accounts, plannerName, asPlanner = false, onClose, onSaved } = props
   const who = plannerName ?? 'su planner'
   const money = (n: number) => formatMoney(n, currency)
   const [accountKey, setAccountKey] = useState('')
   const [amount, setAmount] = useState('')
   const [paidOn, setPaidOn] = useState(todayISO())
   const [method, setMethod] = useState('')
+  const [toFund, setToFund] = useState(false)
   const [plan, setPlan] = useState<Plan | null>(null)
   // Abono avisado al planner: el comprobante es obligatorio para que lo pueda confirmar
   const [receipt, setReceipt] = useState<File | null>(null)
@@ -51,6 +54,7 @@ export default function AccountPaymentDialog(props: {
     setAmount('')
     setPaidOn(todayISO())
     setMethod('')
+    setToFund(false)
     setPlan(null)
     setReceipt(null)
     setError(null)
@@ -62,11 +66,12 @@ export default function AccountPaymentDialog(props: {
   const value = Number(amount)
   // Con planner, un abono mayor a lo que falta se puede avisar: lo que sobre queda en el fondo sin asignar
   const over = !!account && value > account.remaining + 0.005
-  const tooMuch = over && !account?.request
+  // Planner: lo que no alcance a aplicarse queda en el fondo, así que no hay tope
+  const tooMuch = over && !account?.request && !asPlanner
 
   // Vista previa del reparto (la calcula la base, igual que al registrar); espera a que dejen de escribir
   useEffect(() => {
-    if (!open || !account || account.request || !(value > 0) || over) {
+    if (!open || !account || account.request || toFund || !(value > 0) || over) {
       setPlan(null)
       return
     }
@@ -83,7 +88,7 @@ export default function AccountPaymentDialog(props: {
       cancelled = true
       clearTimeout(t)
     }
-  }, [open, account, value, over, weddingId])
+  }, [open, account, value, over, toFund, weddingId])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -123,6 +128,20 @@ export default function AccountPaymentDialog(props: {
       onSaved(true)
       return onClose()
     }
+    if (asPlanner) {
+      const { error } = await supabase.rpc('planner_abono', {
+        p_wedding: weddingId,
+        p_items: account.itemIds,
+        p_amount: value,
+        p_paid_on: paidOn || todayISO(),
+        p_method: method.trim(),
+        p_mode: toFund ? 'credit' : 'auto',
+      })
+      setBusy(false)
+      if (error) return setError(errorMessage(error.message, money(account.remaining)))
+      onSaved(false)
+      return onClose()
+    }
     const { error } = await supabase.rpc('apply_account_payment', {
       p_wedding: weddingId,
       p_items: account.itemIds,
@@ -142,7 +161,11 @@ export default function AccountPaymentDialog(props: {
       onClose={onClose}
       title="Abonar a cuenta"
       subtitle={
-        account?.request ? `Lo confirma ${who} con tu comprobante` : 'Se reparte solo, primero lo que vence antes'
+        account?.request
+          ? `Lo confirma ${who} con tu comprobante`
+          : asPlanner
+            ? 'Lo repartes solo o lo dejas en el fondo'
+            : 'Se reparte solo, primero lo que vence antes'
       }
     >
       <form onSubmit={submit} className="modal-form">
@@ -201,6 +224,43 @@ export default function AccountPaymentDialog(props: {
                 <p className="form-note">
                   Es más de lo que falta ({money(account.remaining)}): lo que sobre queda en el fondo sin asignar.
                 </p>
+              )}
+            </>
+          )}
+          {asPlanner && (
+            <>
+              <div className="segmented" role="radiogroup" aria-label="Qué hacer con el abono">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!toFund}
+                  className={!toFund ? 'active' : ''}
+                  onClick={() => setToFund(false)}
+                >
+                  Repartir solo
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={toFund}
+                  className={toFund ? 'active' : ''}
+                  onClick={() => setToFund(true)}
+                >
+                  Dejar en el fondo
+                </button>
+              </div>
+              {toFund ? (
+                <p className="form-note">
+                  El abono queda en el fondo de la pareja, sin asignar a ningún servicio. Lo destinas al que necesites
+                  desde "Fondo sin asignar" en Gastos.
+                </p>
+              ) : (
+                over &&
+                account && (
+                  <p className="form-note">
+                    Es más de lo que falta ({money(account.remaining)}): lo que sobre queda en el fondo sin asignar.
+                  </p>
+                )
               )}
             </>
           )}

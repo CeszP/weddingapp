@@ -1780,6 +1780,7 @@ export default function ExpenseBoard({
         currency={wedding.currency}
         accounts={accounts}
         plannerName={access.plannerName}
+        asPlanner={planner}
         onClose={() => setAbonando(false)}
         onSaved={(requested) => (requested ? reloadRequests() : loadAll())}
       />
