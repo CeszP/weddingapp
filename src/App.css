@@ -7315,3 +7315,14 @@ button.package-item:hover {
   text-align: center;
   text-wrap: balance;
 }
+
+/* Barra de la vista previa: el botón nunca se parte; el texto se acomoda en el espacio que queda */
+.preview-bar span {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-bar button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
