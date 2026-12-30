@@ -8,6 +8,16 @@ import type { CoverId, FontId, Palette, TemplateId } from './templates'
 
 export type SectionId = 'ceremony' | 'reception' | 'itinerary' | 'dress' | 'gifts' | 'gallery' | 'hashtag'
 export type Divider = 'template' | 'line' | 'none'
+export type MonogramId = 'none' | 'circle' | 'line' | 'wreath' | 'seal' | 'custom'
+
+export const monograms: { id: MonogramId; name: string; premium: boolean }[] = [
+  { id: 'none', name: 'Sin monograma', premium: false },
+  { id: 'circle', name: 'Círculo', premium: false },
+  { id: 'line', name: 'Líneas', premium: false },
+  { id: 'wreath', name: 'Corona de hojas', premium: true },
+  { id: 'seal', name: 'Sello', premium: true },
+  { id: 'custom', name: 'El suyo', premium: true },
+]
 
 export const sectionNames: Record<SectionId, string> = {
   ceremony: 'Ceremonia',
@@ -29,7 +39,9 @@ export type Design = {
   font: FontId | null
   /** null = la portada de la plantilla */
   cover: CoverId | null
-  monogram: boolean
+  monogram: MonogramId
+  /** Monograma propio (Premium): ruta en invitation-covers, 800 × 800 con fondo transparente */
+  monogramImage: string | null
   divider: Divider
   countdown: boolean
   order: SectionId[]
@@ -41,7 +53,8 @@ export const emptyDesign: Design = {
   color: null,
   font: null,
   cover: null,
-  monogram: false,
+  monogram: 'none',
+  monogramImage: null,
   divider: 'template',
   countdown: true,
   order: defaultOrder,
@@ -58,7 +71,11 @@ export function asDesign(value: unknown): Design {
     color: isHex(v.color) ? v.color.toLowerCase() : null,
     font: fonts.some((f) => f.id === v.font) ? (v.font as FontId) : null,
     cover: covers.some((c) => c.id === v.cover) ? (v.cover as CoverId) : null,
-    monogram: v.monogram === true,
+    // true = el monograma de antes (círculo)
+    monogram:
+      v.monogram === true ? 'circle' : monograms.some((m) => m.id === v.monogram) ? (v.monogram as MonogramId) : 'none',
+    // monogram_image en la base; monogramImage en un borrador guardado en la pestaña
+    monogramImage: [v.monogram_image, v.monogramImage].find((x): x is string => typeof x === 'string') ?? null,
     divider: v.divider === 'line' || v.divider === 'none' ? v.divider : 'template',
     countdown: v.countdown !== false,
     order: [...new Set([...order, ...defaultOrder])],
@@ -74,7 +91,10 @@ export function designRow(template: TemplateId, d: Design) {
   if (d.color) row.color = d.color
   if (d.font && d.font !== t.font) row.font = d.font
   if (d.cover && d.cover !== t.cover) row.cover = d.cover
-  if (d.monogram) row.monogram = true
+  if (d.monogram === 'custom') {
+    // Sin imagen no hay monograma propio
+    if (d.monogramImage) Object.assign(row, { monogram: 'custom', monogram_image: d.monogramImage })
+  } else if (d.monogram !== 'none') row.monogram = d.monogram
   if (d.divider !== 'template') row.divider = d.divider
   if (!d.countdown) row.countdown = false
   if (d.order.join() !== defaultOrder.join()) row.order = d.order
@@ -86,7 +106,7 @@ export const effectiveFont = (template: TemplateId, d: Design) => d.font ?? getT
 export const effectiveCover = (template: TemplateId, d: Design) => d.cover ?? getTemplate(template).cover
 
 // ===== Premium =====
-// Misma regla que invitation_premium_features en la base (0035_invitation_design.sql).
+// Misma regla que invitation_premium_features en la base (0036_monogram_styles.sql).
 export function premiumFeatures(template: TemplateId, design: Design, gallery: string[]): string[] {
   const row = designRow(template, design)
   const out: string[] = []
@@ -95,6 +115,7 @@ export function premiumFeatures(template: TemplateId, design: Design, gallery: s
   if (row.font && getFont(row.font as FontId).premium) out.push(`font:${row.font}`)
   if (row.cover === 'full') out.push('cover:full')
   if (row.envelope) out.push('envelope')
+  if (monograms.some((m) => m.premium && m.id === row.monogram)) out.push(`monogram:${row.monogram}`)
   if (gallery.length > 0) out.push('gallery')
   return out
 }
@@ -107,6 +128,10 @@ export function featureLabel(feature: string) {
   if (kind === 'cover') return 'la portada con foto completa'
   if (kind === 'envelope') return 'el sobre animado'
   if (kind === 'gallery') return 'la galería'
+  if (kind === 'monogram')
+    return id === 'custom'
+      ? 'su propio monograma'
+      : `el monograma ${monograms.find((m) => m.id === id)?.name.toLowerCase()}`
   return feature
 }
 

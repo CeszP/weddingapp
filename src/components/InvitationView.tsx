@@ -6,7 +6,7 @@ import { asGifts, asItinerary, asPaths, coverUrl, formatFullDate, formatTime, ma
 import type { InvitationDetails } from '../lib/invitation'
 import { asTemplate, loadFont } from '../lib/templates'
 import { asDesign, designClass, designStyle, effectiveFont, initials } from '../lib/design'
-import type { SectionId } from '../lib/design'
+import type { MonogramId, SectionId } from '../lib/design'
 
 type Props = {
   weddingName: string
@@ -165,11 +165,7 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
         )}
 
         <header className="invitation-hero">
-          {design.monogram && (
-            <p className="invitation-monogram" aria-hidden>
-              {initials(weddingName)}
-            </p>
-          )}
+          <Monogram style={design.monogram} image={design.monogramImage} text={initials(weddingName)} />
           <p className="invitation-kicker">Nos casamos</p>
           <h1>{weddingName}</h1>
           {eventDate && <p className="invitation-date">{formatFullDate(eventDate)}</p>}
@@ -195,6 +191,52 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
 
       {children}
     </article>
+  )
+}
+
+// Hojas de la corona: una rama a la izquierda (de abajo hacia arriba) que se refleja a la derecha
+const wreathLeaves = Array.from({ length: 8 }, (_, i) => {
+  const deg = 100 + i * 20
+  const a = (deg * Math.PI) / 180
+  return { x: 50 + 40 * Math.cos(a), y: 50 + 40 * Math.sin(a), rotate: deg + 90 - 28 }
+})
+
+function Wreath() {
+  const branch = (
+    <>
+      <path d="M43 89.4A40 40 0 0 1 30 15.4" fill="none" stroke="currentColor" strokeWidth="1" />
+      {wreathLeaves.map((l, i) => (
+        <ellipse
+          key={i}
+          cx={l.x}
+          cy={l.y}
+          rx="7"
+          ry="2.8"
+          transform={`rotate(${l.rotate} ${l.x} ${l.y})`}
+          fill="currentColor"
+        />
+      ))}
+    </>
+  )
+  return (
+    <svg viewBox="0 0 100 100" className="mono-wreath-art" aria-hidden>
+      {branch}
+      <g transform="translate(100 0) scale(-1 1)">{branch}</g>
+    </svg>
+  )
+}
+
+function Monogram({ style, image, text }: { style: MonogramId; image: string | null; text: string }) {
+  if (style === 'none') return null
+  if (style === 'custom') {
+    const src = coverUrl(image)
+    return src ? <img className="invitation-monogram mono-custom" src={src} alt="" /> : null
+  }
+  return (
+    <p className={`invitation-monogram mono-${style}`} aria-hidden>
+      {style === 'wreath' && <Wreath />}
+      <span>{text}</span>
+    </p>
   )
 }
 

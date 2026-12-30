@@ -3,7 +3,17 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { asGifts, asItinerary, asPaths, compressImage, COVERS_BUCKET, coverUrl, MAX_GALLERY } from '../lib/invitation'
+import {
+  asGifts,
+  asItinerary,
+  asPaths,
+  compressImage,
+  COVERS_BUCKET,
+  coverUrl,
+  MAX_GALLERY,
+  MONOGRAM_TYPES,
+  prepareMonogram,
+} from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
 import { formatLongDate } from '../lib/dates'
@@ -18,6 +28,7 @@ import {
   featureLabel,
   initials,
   premiumFeatures,
+  monograms,
   sectionNames,
 } from '../lib/design'
 import type { Design, Divider, SectionId } from '../lib/design'
@@ -160,6 +171,8 @@ export default function InvitationEditor() {
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
+  const monogramRef = useRef<HTMLInputElement>(null)
+  const [uploadingMonogram, setUploadingMonogram] = useState(false)
 
   // Las muestras de los selectores necesitan todas las fuentes
   useEffect(() => fonts.forEach((f) => loadFont(f.id)), [])
@@ -248,6 +261,9 @@ export default function InvitationEditor() {
     if (design.font && locked(`font:${design.font}`)) design.font = null
     if (design.cover === 'full' && locked('cover:full')) design.cover = null
     if (design.envelope && locked('envelope')) design.envelope = false
+    if (locked(`monogram:${design.monogram}`) && monograms.some((m) => m.premium && m.id === design.monogram)) {
+      design.monogram = 'circle'
+    }
     set({ template, design, gallery: locked('gallery') ? [] : f.gallery })
   }
 
@@ -261,8 +277,8 @@ export default function InvitationEditor() {
     setShowPremium(false)
   }
 
-  async function upload(file: File) {
-    const blob = await compressImage(file)
+  async function upload(file: File, prepared?: Blob) {
+    const blob = prepared ?? (await compressImage(file))
     const path = `${wedding.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`
     const { error } = await supabase.storage.from(COVERS_BUCKET).upload(path, blob, { contentType: 'image/webp' })
     if (error) throw error
@@ -281,6 +297,21 @@ export default function InvitationEditor() {
       setError(err instanceof Error ? err.message : 'No se pudo subir la foto')
     }
     setUploading(false)
+  }
+
+  async function pickMonogram(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    setUploadingMonogram(true)
+    try {
+      const path = await upload(file, await prepareMonogram(file))
+      setForm((cur) => (cur ? { ...cur, design: { ...cur.design, monogram: 'custom', monogramImage: path } } : cur))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir el monograma')
+    }
+    setUploadingMonogram(false)
   }
 
   async function pickGallery(e: ChangeEvent<HTMLInputElement>) {
@@ -310,7 +341,7 @@ export default function InvitationEditor() {
     setSavedFeatures(premiumFeatures(f.template, f.design, f.gallery))
     // Toda foto de la boda que no sea la portada o la galería guardadas sobra (las anteriores, o
     // las que se subieron sin guardar): se borran para no ocupar espacio
-    const keep = new Set([f.cover_path, ...f.gallery])
+    const keep = new Set([f.cover_path, ...f.gallery, f.design.monogram === 'custom' ? f.design.monogramImage : null])
     const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id, { limit: 1000 })
     const unused = (files ?? []).map((o) => `${wedding.id}/${o.name}`).filter((p) => !keep.has(p))
     if (unused.length) await supabase.storage.from(COVERS_BUCKET).remove(unused)
@@ -543,17 +574,50 @@ export default function InvitationEditor() {
 
         <fieldset>
           <legend>Adornos</legend>
-          <div className="check-row">
-            <input
-              id="inv-monogram"
-              type="checkbox"
-              checked={f.design.monogram}
-              onChange={(e) => setDesign({ monogram: e.target.checked })}
-            />
-            <div>
-              <label htmlFor="inv-monogram">Monograma con sus iniciales ({initials(wedding.name)})</label>
-            </div>
+          <p className="field-hint">Monograma con sus iniciales ({initials(wedding.name)}) o el suyo propio</p>
+          <div className="chip-row" role="radiogroup" aria-label="Monograma">
+            {monograms.map((m) => (
+              <label key={m.id} className="choice">
+                <input
+                  type="radio"
+                  name="monogram"
+                  checked={f.design.monogram === m.id}
+                  onChange={() => setDesign({ monogram: m.id })}
+                />
+                <strong>{m.name}</strong>
+                {m.premium && locked(`monogram:${m.id}`) && <PremiumBadge />}
+              </label>
+            ))}
           </div>
+          {f.design.monogram === 'custom' && (
+            <div className="monogram-upload">
+              {f.design.monogramImage ? (
+                <img
+                  src={coverUrl(f.design.monogramImage) ?? undefined}
+                  alt="Su monograma"
+                  className="monogram-thumb"
+                />
+              ) : (
+                <div className="monogram-thumb cover-thumb-empty" aria-hidden>
+                  <ImagePlus size={24} />
+                </div>
+              )}
+              <p className="field-hint">
+                PNG o SVG con fondo transparente, cuadrado y de al menos 600 × 600 px. Lo dejamos en 800 × 800 para que
+                se vea nítido en cualquier celular.
+              </p>
+              <button
+                type="button"
+                className="secondary btn-icon"
+                onClick={() => monogramRef.current?.click()}
+                disabled={uploadingMonogram}
+              >
+                <ImagePlus size={16} />{' '}
+                {uploadingMonogram ? 'Subiendo...' : f.design.monogramImage ? 'Cambiar monograma' : 'Subir monograma'}
+              </button>
+              <input ref={monogramRef} type="file" accept={MONOGRAM_TYPES.join(',')} hidden onChange={pickMonogram} />
+            </div>
+          )}
           <div className="check-row">
             <input
               id="inv-countdown"
@@ -849,7 +913,7 @@ export default function InvitationEditor() {
             </div>
           )}
           {error && <p className="error">{error}</p>}
-          <button type="submit" disabled={saving || uploading || uploadingGallery}>
+          <button type="submit" disabled={saving || uploading || uploadingGallery || uploadingMonogram}>
             {saving ? 'Guardando...' : 'Guardar invitación'}
           </button>
         </div>
