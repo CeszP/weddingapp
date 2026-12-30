@@ -193,6 +193,8 @@ export default function Weddings() {
   const plannerCount = clientWeddings.length
   const portfolio = isPlanner && plannerCount > 0
   const grid = portfolio ? ownWeddings : weddings
+  // Otra boda suya el mismo día: solo se avisa (puede tener otro equipo o salón)
+  const sameDay = clientWedding && eventDate ? clientWeddings.filter((w) => w.event_date === eventDate) : []
 
   return (
     <div className="weddings-page">
@@ -361,6 +363,12 @@ export default function Weddings() {
                     placeholder="Opcional"
                   />
                 </label>
+                {sameDay.length > 0 && (
+                  <p className="form-note warning-note span-2">
+                    Ese día ya tienes {sameDay.length === 1 ? 'la boda de' : 'las bodas de'}{' '}
+                    {sameDay.map((w) => w.name).join(', ')}. Puedes crearla igual; solo revisa equipo y salón.
+                  </p>
+                )}
                 {clientWedding && packages.length > 0 && (
                   <label className="span-2">
                     Paquete

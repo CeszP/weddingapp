@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarX, CircleCheck, Inbox, Lock as LockIcon, Package, Plus, UserPlus, Users } from 'lucide-react'
+import {
+  CalendarX,
+  CircleCheck,
+  Inbox,
+  Lock as LockIcon,
+  Package,
+  Plus,
+  TriangleAlert,
+  UserPlus,
+  Users,
+} from 'lucide-react'
 import { daysUntil, formatDate, formatLongDate } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 import { areaLabels } from '../lib/locks'
@@ -295,6 +305,13 @@ function firstRequestLink(weddings: PortfolioWedding[]) {
   return w ? `/weddings/${w.id}/solicitudes` : '/'
 }
 
+// Dos bodas el mismo día: solo se avisa (puede haber otro equipo o salón); con horas si ya las tienen
+function sameDayText(w: PortfolioWedding) {
+  const others = w.sameDay.map((o) => (o.time ? `${o.name} (${o.time})` : o.name)).join(', ')
+  const sameTime = !!w.time && w.sameDay.some((o) => o.time === w.time)
+  return `${sameTime ? 'Misma hora' : 'Mismo día'} que ${others}${w.time ? ` · esta es a las ${w.time}` : ''}`
+}
+
 function PortfolioCard({ w }: { w: PortfolioWedding }) {
   const money = (n: number) => formatMoney(n, w.currency)
   const pct = w.contracted > 0 ? Math.min(Math.round((w.collected / w.contracted) * 100), 100) : 0
@@ -318,6 +335,12 @@ function PortfolioCard({ w }: { w: PortfolioWedding }) {
           )}
           {w.overdue > 0 && <span className="badge badge-overdue">{money(w.overdue)} vencido</span>}
         </span>
+        {w.sameDay.length > 0 && (
+          <span className="same-day-note">
+            <TriangleAlert size={14} aria-hidden />
+            <span>{sameDayText(w)}</span>
+          </span>
+        )}
         {w.services > 0 ? (
           <span className="portfolio-money">
             <span className="progress" role="img" aria-label={`Cobrado ${pct}%`}>

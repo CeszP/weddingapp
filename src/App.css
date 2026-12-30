@@ -6387,3 +6387,20 @@ button.package-item:hover {
   border-radius: 10px;
   background: var(--warning-bg);
 }
+
+/* Dos bodas del planner el mismo día */
+.same-day-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.same-day-note svg {
+  flex: none;
+  margin-top: 2px;
+}

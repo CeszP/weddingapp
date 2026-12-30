@@ -29,6 +29,10 @@ export type PortfolioWedding = PortfolioInput & {
   waiting: number
   nextLock: { area: Area; date: string; daysLeft: number } | null
   locked: Area[]
+  /** Hora de la ceremonia (o de la recepción), si la pareja ya la puso en la invitación */
+  time: string | null
+  /** Otras bodas suyas el mismo día (por si comparten equipo o salón) */
+  sameDay: { id: string; name: string; time: string | null }[]
 }
 
 export type Collection = UpcomingRow & { weddingId: string; weddingName: string; currency: string; days: number }
@@ -39,7 +43,7 @@ export async function loadPortfolio(
   const ids = weddings.map((w) => w.id)
   if (ids.length === 0) return { weddings: [], collections: [], error: null }
 
-  const [items, totals, payments, costs, requests, groups, members, locks] = await Promise.all([
+  const [items, totals, payments, costs, requests, groups, members, locks, details] = await Promise.all([
     supabase
       .from('budget_items')
       .select('id, wedding_id, concept, covered_by, settle_days_before_event, scope, owner, pricing_model, min_guests')
@@ -59,8 +63,9 @@ export async function loadPortfolio(
     supabase.from('guest_groups').select('wedding_id, passes, attending_count, rsvp_status').in('wedding_id', ids),
     supabase.from('wedding_members').select('wedding_id').in('wedding_id', ids).eq('role', 'couple'),
     supabase.from('wedding_locks').select('*').in('wedding_id', ids),
+    supabase.from('invitation_details').select('wedding_id, ceremony_time, reception_time').in('wedding_id', ids),
   ])
-  const err = [items, totals, payments, costs, requests, groups, members, locks].find((r) => r.error)?.error
+  const err = [items, totals, payments, costs, requests, groups, members, locks, details].find((r) => r.error)?.error
   if (err) return { weddings: [], collections: [], error: err.message }
 
   const by = <T extends { wedding_id: string | null }>(rows: T[] | null) => {
@@ -81,6 +86,9 @@ export async function loadPortfolio(
   const requestCount = new Map<string, number>()
   for (const r of requests.data ?? []) requestCount.set(r.wedding_id, (requestCount.get(r.wedding_id) ?? 0) + 1)
   const joined = new Set((members.data ?? []).map((m) => m.wedding_id))
+  const timeBy = new Map(
+    (details.data ?? []).map((d) => [d.wedding_id, (d.ceremony_time ?? d.reception_time)?.slice(0, 5) ?? null]),
+  )
 
   const collections: Collection[] = []
   const result = weddings.map((w): PortfolioWedding => {
@@ -135,8 +143,16 @@ export async function loadPortfolio(
       ...guests,
       nextLock: next ? { area: next.area, date: next.date!, daysLeft: next.daysLeft ?? 0 } : null,
       locked: states.filter((s) => s.locked).map((s) => s.area),
+      time: timeBy.get(w.id) ?? null,
+      sameDay: [],
     }
   })
+  for (const w of result) {
+    if (!w.event_date) continue
+    w.sameDay = result
+      .filter((o) => o.id !== w.id && o.event_date === w.event_date)
+      .map((o) => ({ id: o.id, name: o.name, time: o.time }))
+  }
 
   collections.sort((a, b) => a.due.localeCompare(b.due))
   return { weddings: result, collections, error: null }
