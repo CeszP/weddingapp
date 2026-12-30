@@ -7826,3 +7826,131 @@ label .char-count.near {
   color: #b4532a;
   opacity: 1;
 }
+
+/* Nota al final de la confirmación: el link es personal */
+.rsvp-private {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text);
+}
+
+.rsvp-private svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.rsvp-private strong {
+  font-weight: 600;
+}
+
+/* Invitados: aviso de respuestas cambiadas e historial */
+.guest-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.badge-changed {
+  border: 1px solid var(--warning);
+  cursor: pointer;
+  background: transparent;
+  color: var(--warning);
+  padding: 1px 9px;
+  font-family: inherit;
+}
+
+.badge-changed:hover {
+  background: var(--warning-bg);
+}
+
+.rsvp-changed-bar svg {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.rsvp-changed-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--warning);
+  background: var(--warning-bg);
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.rsvp-changed-bar .link {
+  margin-left: auto;
+}
+
+.rsvp-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rsvp-history > li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 0 12px 18px;
+  border-left: 2px solid var(--border);
+  position: relative;
+}
+
+.rsvp-history > li::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 17px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.rsvp-history > li:first-child::before {
+  background: var(--accent);
+}
+
+.rsvp-history time {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.rsvp-history strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rsvp-history-names,
+.rsvp-history-first {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rsvp-history-changes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.regen-link {
+  align-self: flex-start;
+}

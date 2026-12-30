@@ -1,10 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useOutletContext } from 'react-router-dom'
-import { Check, Copy, ExternalLink, Mail, Pencil, Plus, Search, Send, StickyNote, Trash2, Users, X } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  History,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  StickyNote,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { fetchGroups, groupStatus, invitationUrl, statusBadge, statusLabel, whatsappLink } from '../lib/guests'
-import type { GroupStatus, GroupWithGuests } from '../lib/guests'
+import {
+  fetchGroups,
+  fetchRsvpHistory,
+  groupStatus,
+  invitationUrl,
+  rsvpChanges,
+  rsvpSummary,
+  statusBadge,
+  statusLabel,
+  whatsappLink,
+} from '../lib/guests'
+import type { GroupStatus, GroupWithGuests, RsvpEntry } from '../lib/guests'
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { LockBanner, useAreaReadOnly } from '../components/Locks'
@@ -45,6 +70,11 @@ export default function Guests() {
   const [input, setInput] = useState<GroupInput>(emptyInput)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<GroupWithGuests | null>(null)
+  // Historial de respuestas de una familia y link nuevo
+  const [history, setHistory] = useState<GroupWithGuests | null>(null)
+  const [entries, setEntries] = useState<RsvpEntry[] | null>(null)
+  const [regen, setRegen] = useState<GroupWithGuests | null>(null)
+  const [onlyChanged, setOnlyChanged] = useState(false)
 
   const apply = useCallback((res: Awaited<ReturnType<typeof fetchGroups>>) => {
     if (res.error) return setError(res.error)
@@ -110,9 +140,12 @@ export default function Guests() {
     return c
   }, [groups])
 
+  const changedCount = groups.filter((g) => g.rsvp_changed_at).length
+  const showChanged = onlyChanged && changedCount > 0
   const q = query.trim().toLowerCase()
   const visible = groups.filter(
     (g) =>
+      (!showChanged || !!g.rsvp_changed_at) &&
       (filter === 'all' || filterOf[groupStatus(g)] === filter) &&
       (!q ||
         g.name.toLowerCase().includes(q) ||
@@ -239,13 +272,41 @@ export default function Guests() {
     setTimeout(() => setCopiedId((id) => (id === g.id ? null : id)), 2000)
   }
 
+  async function openHistory(g: GroupWithGuests) {
+    setHistory(g)
+    setEntries(null)
+    const res = await fetchRsvpHistory(g.id)
+    if (res.error) setError(res.error)
+    setEntries(res.entries)
+    // Al verlo, el aviso de cambio se da por visto
+    if (g.rsvp_changed_at) {
+      setGroups((all) => all.map((x) => (x.id === g.id ? { ...x, rsvp_changed_at: null } : x)))
+      await supabase.from('guest_groups').update({ rsvp_changed_at: null }).eq('id', g.id)
+    }
+  }
+
+  // Link nuevo: el anterior deja de funcionar y hay que mandarles el nuevo
+  async function regenerateLink() {
+    if (!regen) return
+    setSaving(true)
+    const { error } = await supabase
+      .from('guest_groups')
+      .update({ token: crypto.randomUUID(), sent_at: null })
+      .eq('id', regen.id)
+    setSaving(false)
+    if (error) return setError(error.message)
+    setNotice(`Listo: el link anterior de ${regen.name} ya no funciona. Mándales el nuevo por WhatsApp.`)
+    setRegen(null)
+    reload()
+  }
+
   const filters: { value: Filter; label: string }[] = [
     { value: 'all', label: 'Todas' },
     { value: 'pending', label: 'Pendientes' },
     { value: 'attending', label: 'Van' },
     { value: 'declined', label: 'No van' },
   ]
-  const modalOpen = editing !== null || deleting !== null
+  const modalOpen = editing !== null || deleting !== null || regen !== null || history !== null
   const editingName = editing && editing !== 'new' ? editing.name : undefined
 
   return (
@@ -279,6 +340,18 @@ export default function Guests() {
       )}
 
       {error && !modalOpen && <p className="error">{error}</p>}
+
+      {changedCount > 0 && (
+        <p className="rsvp-changed-bar" role="status">
+          <History size={16} aria-hidden />
+          <span>
+            {changedCount === 1 ? '1 familia cambió su respuesta' : `${changedCount} familias cambiaron su respuesta`}
+          </span>
+          <button type="button" className="link" onClick={() => setOnlyChanged(!showChanged)}>
+            {showChanged ? 'Ver todas' : changedCount === 1 ? 'Ver cuál' : 'Ver cuáles'}
+          </button>
+        </p>
+      )}
 
       {groups.length > 0 && (
         <div className="guests-tools">
@@ -323,7 +396,14 @@ export default function Guests() {
                     {[`${g.passes} ${g.passes === 1 ? 'pase' : 'pases'}`, g.category].filter(Boolean).join(' · ')}
                   </span>
                 </div>
-                <span className={`badge ${statusBadge[status]}`}>{statusLabel(g)}</span>
+                <div className="guest-badges">
+                  <span className={`badge ${statusBadge[status]}`}>{statusLabel(g)}</span>
+                  {g.rsvp_changed_at && (
+                    <button type="button" className="badge badge-changed" onClick={() => openHistory(g)}>
+                      Cambió su respuesta
+                    </button>
+                  )}
+                </div>
               </div>
 
               {(g.guests.length > 0 || unnamed > 0) && (
@@ -363,6 +443,17 @@ export default function Guests() {
                   <Send size={16} /> {g.sent_at ? 'Reenviar' : 'Enviar por WhatsApp'}
                 </a>
                 <div className="guest-icon-actions">
+                  {g.rsvp_at && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="Historial de respuestas"
+                      aria-label={`Historial de respuestas de ${g.name}`}
+                      onClick={() => openHistory(g)}
+                    >
+                      <History size={18} />
+                    </button>
+                  )}
                   <button type="button" className="icon-btn" title="Copiar link" onClick={() => copyLink(g)}>
                     {copiedId === g.id ? <Check size={18} /> : <Copy size={18} />}
                   </button>
@@ -507,6 +598,26 @@ export default function Guests() {
               />
             </label>
 
+            {editing && editing !== 'new' && (
+              <fieldset>
+                <legend>Link de invitación</legend>
+                <p className="field-hint">
+                  Si creen que su link llegó a alguien más, generen uno nuevo: el anterior deja de funcionar y su
+                  respuesta se conserva.
+                </p>
+                <button
+                  type="button"
+                  className="link btn-icon regen-link"
+                  onClick={() => {
+                    setRegen(editing)
+                    setEditing(null)
+                  }}
+                >
+                  <RefreshCw size={16} /> Generar link nuevo
+                </button>
+              </fieldset>
+            )}
+
             {error && <p className="error">{error}</p>}
           </div>
           <footer className="modal-foot">
@@ -518,6 +629,69 @@ export default function Guests() {
             </button>
           </footer>
         </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={regen !== null}
+        title="¿Generar un link nuevo?"
+        subtitle={regen?.name}
+        confirmLabel="Sí, generar"
+        busy={saving}
+        error={regen ? error : null}
+        onConfirm={regenerateLink}
+        onClose={() => setRegen(null)}
+      >
+        <p>
+          El link que ya tienen deja de funcionar. Su confirmación se conserva; solo hay que mandarles el link nuevo por
+          WhatsApp.
+        </p>
+      </ConfirmDialog>
+
+      <Modal
+        open={history !== null}
+        onClose={() => setHistory(null)}
+        title="Historial de respuestas"
+        subtitle={history?.name}
+      >
+        <div className="modal-body">
+          {entries === null && <p className="field-hint">Cargando...</p>}
+          {entries?.length === 0 && <p className="field-hint">Aún no han respondido.</p>}
+          {entries && entries.length > 0 && (
+            <ol className="rsvp-history">
+              {entries.map((e, i) => {
+                const prev = entries[i + 1]
+                const changes = prev ? rsvpChanges(prev.snapshot, e.snapshot) : []
+                const going = e.snapshot.people.filter((p) => p.attending).map((p) => p.name)
+                return (
+                  <li key={e.id}>
+                    <time dateTime={e.created_at}>{formatWhen(e.created_at)}</time>
+                    <strong>
+                      {rsvpSummary(e.snapshot)}
+                      {i === 0 && entries.length > 1 && <span className="badge badge-neutral">Actual</span>}
+                    </strong>
+                    {going.length > 0 && <span className="rsvp-history-names">{going.join(', ')}</span>}
+                    {prev ? (
+                      changes.length > 0 && (
+                        <ul className="rsvp-history-changes">
+                          {changes.map((c) => (
+                            <li key={c}>{c}</li>
+                          ))}
+                        </ul>
+                      )
+                    ) : (
+                      <span className="rsvp-history-first">Primera respuesta</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </div>
+        <footer className="modal-foot">
+          <button type="button" className="secondary" onClick={() => setHistory(null)}>
+            Cerrar
+          </button>
+        </footer>
       </Modal>
 
       <ConfirmDialog
@@ -539,3 +713,12 @@ export default function Guests() {
     </div>
   )
 }
+
+const whenFormat = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+const formatWhen = (iso: string) => whenFormat.format(new Date(iso))

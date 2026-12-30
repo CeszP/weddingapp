@@ -16,6 +16,7 @@ import {
 } from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
+import PrivateNote from '../components/PrivateNote'
 import { formatLongDate } from '../lib/dates'
 import { asTemplate, covers, fonts, getTemplate, loadFont, templates } from '../lib/templates'
 import type { CoverId, FontId, TemplateId } from '../lib/templates'
@@ -396,6 +397,7 @@ export default function InvitationEditor() {
       <section className="invitation-section rsvp">
         <h2>Confirma tu asistencia</h2>
         <p className="rsvp-note">Aquí cada familia marca quiénes asistirán.</p>
+        <PrivateNote groupName="Familia de ejemplo" />
       </section>
     </InvitationView>
   )

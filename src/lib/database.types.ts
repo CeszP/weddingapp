@@ -323,6 +323,7 @@ export type Database = {
           passes: number
           phone: string | null
           rsvp_at: string | null
+          rsvp_changed_at: string | null
           rsvp_message: string | null
           rsvp_status: string
           sent_at: string | null
@@ -341,6 +342,7 @@ export type Database = {
           passes?: number
           phone?: string | null
           rsvp_at?: string | null
+          rsvp_changed_at?: string | null
           rsvp_message?: string | null
           rsvp_status?: string
           sent_at?: string | null
@@ -358,6 +360,7 @@ export type Database = {
           passes?: number
           phone?: string | null
           rsvp_at?: string | null
+          rsvp_changed_at?: string | null
           rsvp_message?: string | null
           rsvp_status?: string
           sent_at?: string | null
@@ -897,6 +900,46 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      rsvp_history: {
+        Row: {
+          created_at: string
+          group_id: string
+          id: string
+          snapshot: NonNullable<Json>
+          wedding_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          group_id: string
+          id?: string
+          snapshot: NonNullable<Json>
+          wedding_id: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          id?: string
+          snapshot?: NonNullable<Json>
+          wedding_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rsvp_history_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "guest_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rsvp_history_wedding_id_fkey"
+            columns: ["wedding_id"]
+            isOneToOne: false
+            referencedRelation: "weddings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       seating_tables: {
         Row: {
@@ -1564,6 +1607,15 @@ export type Database = {
       resolve_change_request: {
         Args: { p_approve: boolean; p_id: string; p_response?: string }
         Returns: undefined
+      }
+      rsvp_snapshot: {
+        Args: {
+          p_count: number
+          p_group: string
+          p_message: string
+          p_status: string
+        }
+        Returns: Json
       }
       set_day_open: {
         Args: { p_open: boolean; p_wedding: string }

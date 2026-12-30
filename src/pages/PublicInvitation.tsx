@@ -7,6 +7,7 @@ import { formatLongDate, todayISO } from '../lib/dates'
 import { coverUrl } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
+import PrivateNote from '../components/PrivateNote'
 import { asTemplate } from '../lib/templates'
 import { asDesign, designClass, designStyle } from '../lib/design'
 
@@ -99,7 +100,10 @@ export default function PublicInvitation() {
       <div className="auth-page">
         <div className="auth-box">
           <h1>Invitación no encontrada</h1>
-          <p className="auth-hint">Revisa que el link esté completo o pídeselo de nuevo a los novios.</p>
+          <p className="auth-hint">
+            Revisa que el link esté completo. Si los novios les mandaron uno más reciente, usen ese; si no, pídanselo de
+            nuevo.
+          </p>
         </div>
       </div>
     )
@@ -288,6 +292,8 @@ export default function PublicInvitation() {
               )}
             </form>
           )}
+
+          <PrivateNote groupName={inv.group.name} />
         </section>
       </InvitationView>
       <footer className="invitation-footer">Hecho con Lazo</footer>
