@@ -1,7 +1,18 @@
 // Plantillas de invitación: diseños terminados (paleta, tipografía, portada y adornos).
 // La pareja elige uno y luego lo ajusta (src/lib/design.ts). Los estilos viven en App.css (.tpl-*).
 
-export type TemplateId = 'clasica' | 'minimalista' | 'jardin' | 'romantica' | 'moderna' | 'noche' | 'hacienda' | 'deco'
+export type TemplateId =
+  | 'clasica'
+  | 'minimalista'
+  | 'jardin'
+  | 'romantica'
+  | 'moderna'
+  | 'noche'
+  | 'hacienda'
+  | 'deco'
+  | 'mediterranea'
+  | 'botanica'
+  | 'playa'
 export type FontId = 'fraunces' | 'josefin' | 'cormorant' | 'vibes' | 'playfair' | 'montserrat'
 export type CoverId = 'top' | 'arch' | 'circle' | 'full' | 'none'
 
@@ -154,6 +165,48 @@ export const templates: Template[] = [
       p('Negro y oro', '#141414', '#c9c1ae', '#f3ead7', '#d4af37', '#d4af37', true),
       p('Esmeralda', '#0f2a24', '#bfc9bf', '#efe6d2', '#c9a54a', '#c9a54a', true),
       p('Marfil', '#f7f1e3', '#5d5648', '#1c1c1c', '#8a6a22', '#8a6a22'),
+    ],
+  },
+  {
+    id: 'mediterranea',
+    name: 'Mediterránea',
+    description: 'Cal blanca, azul mar y limón',
+    premium: true,
+    isNew: true,
+    font: 'playfair',
+    cover: 'arch',
+    palettes: [
+      p('Egeo', '#fbf8f1', '#4d5b6b', '#14324f', '#2a6f97', '#c9961f'),
+      p('Olivo', '#f8f6ee', '#5b604c', '#2c3422', '#5f6d31', '#b8862b'),
+      p('Amalfi', '#fffaf0', '#6a5a4a', '#3a2618', '#b4552a', '#2a6f97'),
+    ],
+  },
+  {
+    id: 'botanica',
+    name: 'Botánica',
+    description: 'Hojas y manchas de acuarela',
+    premium: true,
+    isNew: true,
+    font: 'cormorant',
+    cover: 'circle',
+    palettes: [
+      p('Hojas', '#f9f7f2', '#5d675c', '#2e3b2f', '#4a7656', '#b98b5e'),
+      p('Eucalipto rosado', '#fbf5f3', '#6e5a5c', '#3b2a2c', '#a3555f', '#7d9a7e'),
+      p('Terracota', '#faf4ec', '#6f5a4c', '#3a271c', '#a95732', '#6f8a5b'),
+    ],
+  },
+  {
+    id: 'playa',
+    name: 'Playa',
+    description: 'Turquesa y arena, olas suaves',
+    premium: true,
+    isNew: true,
+    font: 'montserrat',
+    cover: 'full',
+    palettes: [
+      p('Turquesa', '#f6fbfb', '#4c6b77', '#12384a', '#177f84', '#c28a45'),
+      p('Atardecer', '#fff7f1', '#74574f', '#3d2320', '#b54b2a', '#e0a458'),
+      p('Arena', '#faf6ef', '#6d6458', '#2f2a24', '#8a6c45', '#4f8f95'),
     ],
   },
 ]

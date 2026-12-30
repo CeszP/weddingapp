@@ -7158,3 +7158,160 @@ button.package-item:hover {
   flex: 1 1 240px;
   margin: 0;
 }
+
+/* Las líneas del monograma, centradas */
+.mono-line {
+  justify-content: center;
+}
+
+/* Nombres y fecha: renglones parejos, sin una palabra sola abajo */
+.invitation h1,
+.invitation-date {
+  text-wrap: balance;
+}
+
+/* "De la plantilla" en un solo renglón; si no cabe junto al nombre, baja */
+.choice-row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 2px 8px;
+}
+
+.choice small {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* Mediterránea: cal blanca, azul mar y limón; rama de olivo */
+.tpl-mediterranea {
+  color-scheme: light;
+  --inv-bg: #fbf8f1;
+  --text: #4d5b6b;
+  --text-h: #14324f;
+  --border: #e2e4e2;
+  --accent: #2a6f97;
+  --on-accent: #fff;
+  --accent-bg: rgba(42, 111, 151, 0.1);
+  --accent-border: rgba(42, 111, 151, 0.5);
+  --gold: #c9961f;
+  --gold-bg: rgba(201, 150, 31, 0.14);
+  --input-bg: #fff;
+  --input-border: #cfd3d3;
+  --focus-ring: rgba(42, 111, 151, 0.28);
+  --success: #4a7c3a;
+  --danger: #b42318;
+  --heading: 'Playfair Display Variable', Georgia, serif;
+  --inv-names-font: 'Playfair Display Variable', Georgia, serif;
+  --inv-names-size: 50px;
+  --inv-names-weight: 500;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cpath d='M8 12h104' stroke='black' fill='none'/%3E%3Cellipse cx='24' cy='8' rx='6' ry='2.4' transform='rotate(-30 24 8)'/%3E%3Cellipse cx='36' cy='16' rx='6' ry='2.4' transform='rotate(30 36 16)'/%3E%3Cellipse cx='48' cy='8' rx='6' ry='2.4' transform='rotate(-30 48 8)'/%3E%3Cellipse cx='72' cy='8' rx='6' ry='2.4' transform='rotate(30 72 8)'/%3E%3Cellipse cx='84' cy='16' rx='6' ry='2.4' transform='rotate(-30 84 16)'/%3E%3Cellipse cx='96' cy='8' rx='6' ry='2.4' transform='rotate(30 96 8)'/%3E%3Ccircle cx='60' cy='12' r='3.4'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 24px;
+  --orn-color: var(--accent);
+}
+
+/* Botánica: ramita de hojas y manchas de acuarela en las esquinas */
+.tpl-botanica {
+  color-scheme: light;
+  --inv-bg: #f9f7f2;
+  --text: #5d675c;
+  --text-h: #2e3b2f;
+  --border: #e3e3d8;
+  --accent: #4a7656;
+  --on-accent: #fff;
+  --accent-bg: rgba(74, 118, 86, 0.1);
+  --accent-border: rgba(74, 118, 86, 0.45);
+  --gold: #b98b5e;
+  --gold-bg: rgba(185, 139, 94, 0.16);
+  --input-bg: #fff;
+  --input-border: #cfd2c4;
+  --focus-ring: rgba(74, 118, 86, 0.28);
+  --success: #4a7c3a;
+  --danger: #b42318;
+  --heading: 'Cormorant Garamond Variable', Georgia, serif;
+  --inv-names-font: 'Cormorant Garamond Variable', Georgia, serif;
+  --inv-names-size: 58px;
+  --inv-names-weight: 500;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cpath d='M4 16h40M76 16h40M60 22V9' stroke='black' fill='none'/%3E%3Cellipse cx='60' cy='6' rx='5.5' ry='2.6' transform='rotate(90 60 6)'/%3E%3Cellipse cx='53' cy='11' rx='6' ry='2.6' transform='rotate(35 53 11)'/%3E%3Cellipse cx='67' cy='11' rx='6' ry='2.6' transform='rotate(-35 67 11)'/%3E%3Cellipse cx='52' cy='18' rx='6' ry='2.4' transform='rotate(15 52 18)'/%3E%3Cellipse cx='68' cy='18' rx='6' ry='2.4' transform='rotate(-15 68 18)'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 24px;
+  --orn-color: var(--accent);
+}
+
+.invitation.tpl-botanica[class],
+.envelope-screen.tpl-botanica[class] {
+  background:
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--accent) 16%, transparent), transparent 38%),
+    radial-gradient(circle at 100% 22%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 34%),
+    radial-gradient(circle at 10% 78%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 30%),
+    var(--inv-bg);
+}
+
+.tpl-botanica .invitation-section h2,
+.tpl-mediterranea .invitation-section h2 {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+/* Playa: turquesa y arena, olas como separador */
+.tpl-playa {
+  color-scheme: light;
+  --inv-bg: #f6fbfb;
+  --text: #4c6b77;
+  --text-h: #12384a;
+  --border: #d9e8e9;
+  --accent: #177f84;
+  --on-accent: #fff;
+  --accent-bg: rgba(23, 127, 132, 0.1);
+  --accent-border: rgba(23, 127, 132, 0.45);
+  --gold: #c28a45;
+  --gold-bg: rgba(216, 162, 94, 0.18);
+  --input-bg: #fff;
+  --input-border: #c4d8da;
+  --focus-ring: rgba(23, 127, 132, 0.28);
+  --success: #3d6e30;
+  --danger: #b42318;
+  --heading: 'Montserrat Variable', 'DM Sans Variable', sans-serif;
+  --inv-names-font: 'Montserrat Variable', 'DM Sans Variable', sans-serif;
+  --inv-names-size: 38px;
+  --inv-names-weight: 300;
+  --inv-names-transform: uppercase;
+  --inv-names-spacing: 0.14em;
+  --orn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16'%3E%3Cpath d='M4 8c7-6 14-6 21 0s14 6 21 0 14-6 21 0 14 6 21 0 14-6 21 0' stroke='black' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");
+  --orn-w: 120px;
+  --orn-h: 16px;
+  --orn-color: var(--accent);
+}
+
+.tpl-playa .invitation-section h2 {
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+.tpl-playa .invitation-message {
+  font-style: normal;
+  font-size: 16px;
+}
+
+.tpl-playa .sample-names {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.tpl-mediterranea .template-sample .invitation-ornament,
+.tpl-botanica .template-sample .invitation-ornament,
+.tpl-playa .template-sample .invitation-ornament {
+  --orn-color: var(--accent);
+}
+
+/* Título largo con ícono: si no cabe, el ícono sube y queda centrado */
+.invitation-section h2 {
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+}
