@@ -25,7 +25,8 @@ export function PremiumDialog(props: { open: boolean; weddingId: string; returnP
         <div className="modal-body">
           <ul className="premium-perks">
             <li>
-              <Sparkles size={16} aria-hidden /> Las plantillas Jardín, Romántica, Moderna y Noche para su invitación
+              <Sparkles size={16} aria-hidden /> Todas las plantillas de invitación y la personalización completa: color
+              propio, más letras, foto completa, sobre animado y galería
             </li>
             <li>
               <Sparkles size={16} aria-hidden /> Lo que agreguemos para el día de la boda, como las fotos de sus

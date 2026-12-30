@@ -1,21 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, ImagePlus, Lock, Sparkles, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { asGifts, asItinerary, compressImage, COVERS_BUCKET, coverUrl } from '../lib/invitation'
+import { asGifts, asItinerary, asPaths, compressImage, COVERS_BUCKET, coverUrl, MAX_GALLERY } from '../lib/invitation'
 import type { Gift, InvitationDetails, ItineraryItem } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
 import { formatLongDate } from '../lib/dates'
-import { asTemplate, loadTemplateFonts, templates } from '../lib/templates'
-import type { TemplateId } from '../lib/templates'
+import { asTemplate, covers, fonts, getTemplate, loadFont, templates } from '../lib/templates'
+import type { CoverId, FontId, TemplateId } from '../lib/templates'
+import {
+  asDesign,
+  designRow,
+  effectiveCover,
+  effectiveFont,
+  emptyDesign,
+  featureLabel,
+  initials,
+  premiumFeatures,
+  sectionNames,
+} from '../lib/design'
+import type { Design, Divider, SectionId } from '../lib/design'
 import { billingErrorMessage, premiumPriceLabel } from '../lib/billing'
 import { PaymentBanner, PremiumDialog, usePaymentReturn } from '../components/Premium'
 import type { WeddingContext } from './WeddingLayout'
 
 type Form = {
   template: TemplateId
+  design: Design
   cover_path: string | null
+  gallery: string[]
   message: string
   ceremony_name: string
   ceremony_address: string
@@ -27,6 +41,7 @@ type Form = {
   reception_map_url: string
   dress_code: string
   rsvp_deadline: string
+  hashtag: string
   gifts_note: string
   gifts: Gift[]
   itinerary: ItineraryItem[]
@@ -34,7 +49,9 @@ type Form = {
 
 const emptyForm: Form = {
   template: 'clasica',
+  design: emptyDesign,
   cover_path: null,
+  gallery: [],
   message: '',
   ceremony_name: '',
   ceremony_address: '',
@@ -46,6 +63,7 @@ const emptyForm: Form = {
   reception_map_url: '',
   dress_code: '',
   rsvp_deadline: '',
+  hashtag: '',
   gifts_note: '',
   gifts: [],
   itinerary: [],
@@ -54,7 +72,9 @@ const emptyForm: Form = {
 function toForm(d: InvitationDetails): Form {
   return {
     template: asTemplate(d.template),
+    design: asDesign(d.design),
     cover_path: d.cover_path,
+    gallery: asPaths(d.gallery),
     message: d.message ?? '',
     ceremony_name: d.ceremony_name ?? '',
     ceremony_address: d.ceremony_address ?? '',
@@ -66,6 +86,7 @@ function toForm(d: InvitationDetails): Form {
     reception_map_url: d.reception_map_url ?? '',
     dress_code: d.dress_code ?? '',
     rsvp_deadline: d.rsvp_deadline ?? '',
+    hashtag: d.hashtag ?? '',
     gifts_note: d.gifts_note ?? '',
     gifts: asGifts(d.gifts),
     itinerary: asItinerary(d.itinerary),
@@ -75,11 +96,18 @@ function toForm(d: InvitationDetails): Form {
 // Texto vacío → null, para no guardar cadenas vacías
 const orNull = (s: string) => s.trim() || null
 
+function hashtagValue(s: string) {
+  const h = s.trim().replace(/\s+/g, '')
+  return h ? (h.startsWith('#') ? h : `#${h}`) : null
+}
+
 function toRow(f: Form, weddingId: string) {
   return {
     wedding_id: weddingId,
     template: f.template,
+    design: designRow(f.template, f.design),
     cover_path: f.cover_path,
+    gallery: f.gallery,
     message: orNull(f.message),
     ceremony_name: orNull(f.ceremony_name),
     ceremony_address: orNull(f.ceremony_address),
@@ -91,6 +119,7 @@ function toRow(f: Form, weddingId: string) {
     reception_map_url: orNull(f.reception_map_url),
     dress_code: orNull(f.dress_code),
     rsvp_deadline: orNull(f.rsvp_deadline),
+    hashtag: hashtagValue(f.hashtag),
     gifts_note: orNull(f.gifts_note),
     gifts: f.gifts.filter((g) => g.label.trim()).map((g) => ({ label: g.label.trim(), url: g.url.trim() })),
     itinerary: f.itinerary.filter((i) => i.label.trim()).sort((a, b) => a.time.localeCompare(b.time)),
@@ -98,25 +127,42 @@ function toRow(f: Form, weddingId: string) {
   }
 }
 
+const dividers: { id: Divider; name: string }[] = [
+  { id: 'template', name: 'De la plantilla' },
+  { id: 'line', name: 'Línea' },
+  { id: 'none', name: 'Ninguno' },
+]
+
+function PremiumBadge() {
+  return (
+    <span className="badge badge-premium">
+      <Lock size={11} aria-hidden /> Premium
+    </span>
+  )
+}
+
 export default function InvitationEditor() {
   const { wedding, access, reloadWedding } = useOutletContext<WeddingContext>()
-  // La plantilla guardada se respeta aunque sea premium (p. ej. si el planner dejó la boda)
-  const [savedTemplate, setSavedTemplate] = useState<TemplateId>('clasica')
+  // Lo Premium ya guardado se respeta aunque ya no haya Premium (p. ej. si el planner dejó la boda)
+  const [savedFeatures, setSavedFeatures] = useState<string[]>([])
   const [showPremium, setShowPremium] = useState(false)
   const payment = usePaymentReturn(access.premium, reloadWedding)
-  // Al volver de pagar, la plantilla que habían elegido sigue elegida
+  // Al volver de pagar, lo que habían elegido sigue elegido (borrador en esta pestaña)
+  const draftKey = `invitation-draft:${wedding.id}`
   const [searchParams] = useSearchParams()
   const chosen = searchParams.get('plantilla')
   const [form, setForm] = useState<Form | null>(null)
   const [previewing, setPreviewing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [uploadingGallery, setUploadingGallery] = useState(false)
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
 
-  // Las muestras del selector necesitan las fuentes de todas las plantillas
-  useEffect(() => templates.forEach((t) => loadTemplateFonts(t.id)), [])
+  // Las muestras de los selectores necesitan todas las fuentes
+  useEffect(() => fonts.forEach((f) => loadFont(f.id)), [])
 
   useEffect(() => {
     let cancelled = false
@@ -128,9 +174,23 @@ export default function InvitationEditor() {
       .then(({ data, error }) => {
         if (cancelled) return
         if (error) return setError(error.message)
-        const loaded = data ? toForm(data) : emptyForm
-        setForm(chosen ? { ...loaded, template: asTemplate(chosen) } : loaded)
-        setSavedTemplate(asTemplate(data?.template))
+        let loaded = data ? toForm(data) : emptyForm
+        const draft = sessionStorage.getItem(draftKey)
+        if (draft) {
+          sessionStorage.removeItem(draftKey)
+          try {
+            const parsed = JSON.parse(draft) as Form
+            loaded = { ...loaded, ...parsed, template: asTemplate(parsed.template), design: asDesign(parsed.design) }
+          } catch {
+            // borrador dañado: se ignora
+          }
+        } else if (chosen) {
+          loaded = { ...loaded, template: asTemplate(chosen) }
+        }
+        setForm(loaded)
+        setSavedFeatures(
+          data ? premiumFeatures(asTemplate(data.template), asDesign(data.design), asPaths(data.gallery)) : [],
+        )
       })
     return () => {
       cancelled = true
@@ -140,47 +200,119 @@ export default function InvitationEditor() {
   if (!form) return error ? <p className="error">{error}</p> : <p className="page-loading">Cargando...</p>
 
   const f = form
-  const isPremiumTemplate = (id: TemplateId) => id !== 'clasica'
-  const needsPremium = !access.premium && isPremiumTemplate(f.template) && f.template !== savedTemplate
-  const set = (patch: Partial<Form>) => {
-    setForm({ ...f, ...patch })
-  }
+  const tpl = getTemplate(f.template)
+  const font = effectiveFont(f.template, f.design)
+  const coverLayout = effectiveCover(f.template, f.design)
+  const locked = (feature: string) => !access.premium && !savedFeatures.includes(feature)
+  const pending = premiumFeatures(f.template, f.design, f.gallery).filter(locked)
+  const needsPremium = pending.length > 0
+
+  const set = (patch: Partial<Form>) => setForm({ ...f, ...patch })
+  const setDesign = (patch: Partial<Design>) => set({ design: { ...f.design, ...patch } })
   const field = (key: keyof Form) => ({
     value: f[key] as string,
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set({ [key]: e.target.value }),
   })
 
-  async function pickCover(e: ChangeEvent<HTMLInputElement>) {
+  // Otra plantilla: su paleta, letra, portada y adornos; lo demás (monograma, orden, sobre...) se queda
+  function pickTemplate(id: TemplateId) {
+    set({ template: id, design: { ...f.design, palette: 0, font: null, cover: null, divider: 'template' } })
+  }
+
+  function pickFont(id: FontId) {
+    setDesign({ font: id === tpl.font ? null : id })
+  }
+
+  function pickCover(id: CoverId) {
+    setDesign({ cover: id === tpl.cover ? null : id })
+  }
+
+  function move(id: SectionId, dir: -1 | 1) {
+    const order = [...f.design.order]
+    const i = order.indexOf(id)
+    const j = i + dir
+    if (j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    setDesign({ order })
+  }
+
+  // Deja solo lo gratis (o lo Premium que ya tenían guardado)
+  function dropPremium() {
+    const design = { ...f.design }
+    let template = f.template
+    if (locked(`template:${template}`) && tpl.premium) {
+      template = 'clasica'
+      Object.assign(design, { palette: 0, font: null, cover: null, divider: 'template' })
+    }
+    if (design.color && locked('color')) design.color = null
+    if (design.font && locked(`font:${design.font}`)) design.font = null
+    if (design.cover === 'full' && locked('cover:full')) design.cover = null
+    if (design.envelope && locked('envelope')) design.envelope = false
+    set({ template, design, gallery: locked('gallery') ? [] : f.gallery })
+  }
+
+  function openPremium() {
+    sessionStorage.setItem(draftKey, JSON.stringify(f))
+    setShowPremium(true)
+  }
+
+  function closePremium() {
+    sessionStorage.removeItem(draftKey)
+    setShowPremium(false)
+  }
+
+  async function upload(file: File) {
+    const blob = await compressImage(file)
+    const path = `${wedding.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`
+    const { error } = await supabase.storage.from(COVERS_BUCKET).upload(path, blob, { contentType: 'image/webp' })
+    if (error) throw error
+    return path
+  }
+
+  async function pickCoverPhoto(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
     setError(null)
     setUploading(true)
     try {
-      const blob = await compressImage(file)
-      const path = `${wedding.id}/${Date.now()}.webp`
-      const { error } = await supabase.storage.from(COVERS_BUCKET).upload(path, blob, { contentType: 'image/webp' })
-      if (error) throw error
-      set({ cover_path: path })
+      set({ cover_path: await upload(file) })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo subir la foto')
     }
     setUploading(false)
   }
 
+  async function pickGallery(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []).slice(0, MAX_GALLERY - f.gallery.length)
+    e.target.value = ''
+    if (!files.length) return
+    setError(null)
+    setUploadingGallery(true)
+    const added: string[] = []
+    try {
+      for (const file of files) added.push(await upload(file))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir una foto')
+    }
+    setForm((cur) => (cur ? { ...cur, gallery: [...cur.gallery, ...added].slice(0, MAX_GALLERY) } : cur))
+    setUploadingGallery(false)
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (needsPremium) return setShowPremium(true)
+    if (needsPremium) return openPremium()
     setSaving(true)
     const { error } = await supabase.from('invitation_details').upsert(toRow(f, wedding.id))
     setSaving(false)
     if (error) return setError(billingErrorMessage(error.message))
-    setSavedTemplate(f.template)
-    // Toda foto de la boda que no sea la portada guardada sobra (la anterior, o las que se
-    // subieron sin guardar): se borran para no ocupar espacio
-    const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id)
-    const unused = (files ?? []).map((o) => `${wedding.id}/${o.name}`).filter((p) => p !== f.cover_path)
+    setSavedFeatures(premiumFeatures(f.template, f.design, f.gallery))
+    // Toda foto de la boda que no sea la portada o la galería guardadas sobra (las anteriores, o
+    // las que se subieron sin guardar): se borran para no ocupar espacio
+    const keep = new Set([f.cover_path, ...f.gallery])
+    const { data: files } = await supabase.storage.from(COVERS_BUCKET).list(wedding.id, { limit: 1000 })
+    const unused = (files ?? []).map((o) => `${wedding.id}/${o.name}`).filter((p) => !keep.has(p))
     if (unused.length) await supabase.storage.from(COVERS_BUCKET).remove(unused)
     // De regreso a Invitados, con el aviso de que ya se guardó
     navigate(`/weddings/${wedding.id}/invitados`, {
@@ -188,302 +320,546 @@ export default function InvitationEditor() {
     })
   }
 
+  const cover = coverUrl(f.cover_path)
+  const preview = (
+    <InvitationView
+      weddingName={wedding.name}
+      eventDate={wedding.event_date}
+      details={toRow(f, wedding.id)}
+      cover={coverLayout === 'none' ? null : cover}
+      groupName="Familia de ejemplo"
+      passes={2}
+    >
+      <section className="invitation-section rsvp">
+        <h2>Confirma tu asistencia</h2>
+        <p className="rsvp-note">Aquí cada familia marca quiénes asistirán.</p>
+      </section>
+    </InvitationView>
+  )
+
   if (previewing) {
     return (
       <div className="invitation-preview">
         <div className="preview-bar">
           <span>
             Vista previa · así la verá cada familia
-            {needsPremium && ' · plantilla Premium'}
+            {needsPremium && ' · usa Premium'}
           </span>
           <button type="button" className="secondary" onClick={() => setPreviewing(false)}>
             Volver a editar
           </button>
         </div>
-        <InvitationView
-          weddingName={wedding.name}
-          eventDate={wedding.event_date}
-          details={toRow(f, wedding.id)}
-          cover={coverUrl(f.cover_path)}
-          groupName="Familia de ejemplo"
-          passes={2}
-        >
-          <section className="invitation-section rsvp">
-            <h2>Confirma tu asistencia</h2>
-            <p className="rsvp-note">Aquí cada familia marca quiénes asistirán.</p>
-          </section>
-        </InvitationView>
+        {preview}
       </div>
     )
   }
 
-  const cover = coverUrl(f.cover_path)
+  const hasContent: Record<SectionId, boolean> = {
+    ceremony: !!(f.ceremony_name || f.ceremony_address || f.ceremony_time),
+    reception: !!(f.reception_name || f.reception_address || f.reception_time),
+    itinerary: f.itinerary.some((i) => i.label.trim()),
+    dress: !!f.dress_code.trim(),
+    gifts: !!f.gifts_note.trim() || f.gifts.some((g) => g.label.trim()),
+    gallery: f.gallery.length > 0,
+    hashtag: !!f.hashtag.trim(),
+  }
 
   return (
-    <form className="invitation-editor" onSubmit={save}>
-      <div className="page-head">
-        <Link to=".." relative="path" className="button-link secondary-link btn-icon">
-          <ArrowLeft size={18} aria-hidden /> Invitados
-        </Link>
-        <button type="button" className="secondary btn-icon" onClick={() => setPreviewing(true)}>
-          <Eye size={18} /> Vista previa
-        </button>
-      </div>
-
-      <PaymentBanner state={payment.state} done="Premium ya está activo." onDismiss={payment.dismiss} />
-
-      <fieldset>
-        <legend>Diseño</legend>
-        <div className="template-picker" role="radiogroup" aria-label="Diseño de la invitación">
-          {templates.map((t) => (
-            <label key={t.id} className="template-option">
-              <input
-                type="radio"
-                name="template"
-                value={t.id}
-                checked={f.template === t.id}
-                onChange={() => set({ template: t.id })}
-              />
-              <span className={`template-sample tpl-${t.id}`} aria-hidden>
-                <span className="sample-names">{wedding.name}</span>
-                <span className="invitation-ornament" />
-                <span className="sample-date">
-                  {wedding.event_date ? formatLongDate(wedding.event_date) : 'Fecha de la boda'}
-                </span>
-              </span>
-              <span className="template-option-label">
-                <strong>
-                  {t.name}
-                  {!access.premium && isPremiumTemplate(t.id) && t.id !== savedTemplate && (
-                    <span className="badge badge-premium">
-                      <Lock size={11} aria-hidden /> Premium
-                    </span>
-                  )}
-                </strong>
-                {t.description}
-              </span>
-            </label>
-          ))}
+    <div className="invitation-editor-layout">
+      <form className="invitation-editor" onSubmit={save}>
+        <div className="page-head">
+          <Link to=".." relative="path" className="button-link secondary-link btn-icon">
+            <ArrowLeft size={18} aria-hidden /> Invitados
+          </Link>
+          <button type="button" className="secondary btn-icon preview-open" onClick={() => setPreviewing(true)}>
+            <Eye size={18} /> Vista previa
+          </button>
         </div>
-        {needsPremium && (
-          <div className="premium-note">
-            <p>
-              <strong>{templates.find((t) => t.id === f.template)?.name}</strong> es Premium. Pruébala en la vista
-              previa; para usarla en su invitación, desbloquéenla con un pago único de {premiumPriceLabel}.
-            </p>
-            <button type="button" className="btn-icon" onClick={() => setShowPremium(true)}>
-              <Sparkles size={16} /> Desbloquear Premium
-            </button>
+
+        <PaymentBanner state={payment.state} done="Premium ya está activo." onDismiss={payment.dismiss} />
+
+        <fieldset>
+          <legend>Plantilla</legend>
+          <div className="template-picker" role="radiogroup" aria-label="Plantilla de la invitación">
+            {templates.map((t) => (
+              <label key={t.id} className="template-option">
+                <input
+                  type="radio"
+                  name="template"
+                  value={t.id}
+                  checked={f.template === t.id}
+                  onChange={() => pickTemplate(t.id)}
+                />
+                <span className={`template-sample tpl-${t.id}`} aria-hidden>
+                  <span className="sample-names">{wedding.name}</span>
+                  <span className="invitation-ornament" />
+                  <span className="sample-date">
+                    {wedding.event_date ? formatLongDate(wedding.event_date) : 'Fecha de la boda'}
+                  </span>
+                </span>
+                <span className="template-option-label">
+                  <strong>
+                    {t.name}
+                    {t.premium && locked(`template:${t.id}`) && <PremiumBadge />}
+                    {t.isNew && <span className="badge badge-new">Nueva</span>}
+                  </strong>
+                  {t.description}
+                </span>
+              </label>
+            ))}
           </div>
-        )}
-      </fieldset>
+        </fieldset>
 
-      <PremiumDialog
-        open={showPremium}
-        weddingId={wedding.id}
-        returnPath={`/weddings/${wedding.id}/invitados/invitacion?plantilla=${f.template}`}
-        onClose={() => setShowPremium(false)}
-      />
+        <fieldset>
+          <legend>Colores</legend>
+          <div className="choice-grid" role="radiogroup" aria-label="Paleta de colores">
+            {tpl.palettes.map((p, i) => (
+              <label key={p.name} className="choice">
+                <input
+                  type="radio"
+                  name="palette"
+                  checked={f.design.palette === i}
+                  onChange={() => setDesign({ palette: i })}
+                />
+                <span className="swatches" aria-hidden>
+                  <span className="swatch" style={{ background: p.bg }} />
+                  <span className="swatch" style={{ background: p.accent }} />
+                  <span className="swatch" style={{ background: p.gold }} />
+                </span>
+                <strong>{p.name}</strong>
+              </label>
+            ))}
+          </div>
+          <div className="custom-color">
+            <label>
+              <input
+                type="color"
+                value={f.design.color ?? tpl.palettes[f.design.palette]?.accent ?? '#c24e36'}
+                onChange={(e) => setDesign({ color: e.target.value })}
+              />
+              Color propio
+            </label>
+            {locked('color') && <PremiumBadge />}
+            <p className="field-hint">
+              Para nombres, títulos y botones. Si no se lee bien sobre el fondo, lo ajustamos un poco.
+            </p>
+            {f.design.color && (
+              <button type="button" className="secondary" onClick={() => setDesign({ color: null })}>
+                Quitar
+              </button>
+            )}
+          </div>
+        </fieldset>
 
-      <fieldset>
-        <legend>Portada</legend>
-        <div className="cover-field">
-          {cover ? (
-            <img src={cover} alt="Portada de la invitación" className="cover-thumb" />
+        <fieldset>
+          <legend>Letra</legend>
+          <div className="choice-grid" role="radiogroup" aria-label="Letra de la invitación">
+            {fonts.map((ft) => (
+              <label key={ft.id} className="choice">
+                <input type="radio" name="font" checked={font === ft.id} onChange={() => pickFont(ft.id)} />
+                <span
+                  className="font-sample"
+                  style={{
+                    fontFamily: ft.vars['--inv-names-font'],
+                    fontWeight: Number(ft.vars['--inv-names-weight']),
+                    textTransform: ft.vars['--inv-names-transform'] === 'uppercase' ? 'uppercase' : 'none',
+                    fontSize: ft.vars['--inv-names-transform'] === 'uppercase' ? 16 : 22,
+                  }}
+                  aria-hidden
+                >
+                  {wedding.name}
+                </span>
+                <span className="choice-row">
+                  <strong>{ft.name}</strong>
+                  {ft.id === tpl.font ? (
+                    <small>De la plantilla</small>
+                  ) : (
+                    ft.premium && locked(`font:${ft.id}`) && <PremiumBadge />
+                  )}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Portada</legend>
+          <div className="choice-grid" role="radiogroup" aria-label="Forma de la portada">
+            {covers.map((c) => (
+              <label key={c.id} className="choice">
+                <input type="radio" name="cover" checked={coverLayout === c.id} onChange={() => pickCover(c.id)} />
+                <span className={`cover-mini ${c.id}`} aria-hidden>
+                  <span />
+                  <i />
+                </span>
+                <strong>{c.name}</strong>
+                {c.id === tpl.cover ? (
+                  <small>De la plantilla</small>
+                ) : (
+                  c.premium && c.id === 'full' && locked('cover:full') && <PremiumBadge />
+                )}
+              </label>
+            ))}
+          </div>
+          {coverLayout === 'none' ? (
+            <p className="field-hint">Esta portada no lleva foto: los nombres van solos arriba.</p>
           ) : (
-            <div className="cover-thumb cover-thumb-empty" aria-hidden>
-              <ImagePlus size={28} />
+            <div className="cover-field">
+              {cover ? (
+                <img src={cover} alt="Portada de la invitación" className="cover-thumb" />
+              ) : (
+                <div className="cover-thumb cover-thumb-empty" aria-hidden>
+                  <ImagePlus size={28} />
+                </div>
+              )}
+              <div className="cover-actions">
+                <p className="field-hint">Una foto de ustedes. Se ajusta sola para que cargue rápido.</p>
+                <div className="inline-actions">
+                  <button
+                    type="button"
+                    className="secondary btn-icon"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    <ImagePlus size={16} /> {uploading ? 'Subiendo...' : cover ? 'Cambiar foto' : 'Subir foto'}
+                  </button>
+                  {cover && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => set({ cover_path: null })}
+                      title="Quitar foto"
+                      aria-label="Quitar foto"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           )}
-          <div className="cover-actions">
-            <p className="field-hint">Una foto de ustedes. Se ajusta sola para que cargue rápido.</p>
-            <div className="inline-actions">
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickCoverPhoto} />
+        </fieldset>
+
+        <fieldset>
+          <legend>Adornos</legend>
+          <div className="check-row">
+            <input
+              id="inv-monogram"
+              type="checkbox"
+              checked={f.design.monogram}
+              onChange={(e) => setDesign({ monogram: e.target.checked })}
+            />
+            <div>
+              <label htmlFor="inv-monogram">Monograma con sus iniciales ({initials(wedding.name)})</label>
+            </div>
+          </div>
+          <div className="check-row">
+            <input
+              id="inv-countdown"
+              type="checkbox"
+              checked={f.design.countdown}
+              onChange={(e) => setDesign({ countdown: e.target.checked })}
+            />
+            <div>
+              <label htmlFor="inv-countdown">Cuenta regresiva ("Faltan 120 días")</label>
+            </div>
+          </div>
+          <div className="chip-row" role="radiogroup" aria-label="Separador entre secciones">
+            {dividers.map((dv) => (
+              <label key={dv.id} className="choice">
+                <input
+                  type="radio"
+                  name="divider"
+                  checked={f.design.divider === dv.id}
+                  onChange={() => setDesign({ divider: dv.id })}
+                />
+                <strong>Separador: {dv.name.toLowerCase()}</strong>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Al abrir</legend>
+          <div className="check-row">
+            <input
+              id="inv-envelope"
+              type="checkbox"
+              checked={f.design.envelope}
+              onChange={(e) => setDesign({ envelope: e.target.checked })}
+              aria-describedby="inv-envelope-hint"
+            />
+            <div>
+              <label htmlFor="inv-envelope">Sobre animado {locked('envelope') && <PremiumBadge />}</label>
+              <small id="inv-envelope-hint">
+                Cada familia ve un sobre con su nombre y su sello, y lo abre con un toque.
+              </small>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Mensaje</legend>
+          <label>
+            Unas palabras para sus invitados
+            <textarea
+              {...field('message')}
+              rows={4}
+              placeholder="Con la bendición de Dios y de nuestros padres, tenemos el honor de invitarles..."
+            />
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Ceremonia</legend>
+          <div className="form-grid">
+            <label>
+              Lugar
+              <input {...field('ceremony_name')} placeholder="Parroquia de San José" />
+            </label>
+            <label>
+              Hora
+              <input type="time" {...field('ceremony_time')} />
+            </label>
+            <label className="span-2">
+              Dirección
+              <input {...field('ceremony_address')} placeholder="Calle, número, colonia, ciudad" />
+            </label>
+            <label className="span-2">
+              Link de Google Maps (opcional)
+              <input type="url" {...field('ceremony_map_url')} placeholder="Si no lo pones, buscamos la dirección" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Recepción</legend>
+          <div className="form-grid">
+            <label>
+              Lugar
+              <input {...field('reception_name')} placeholder="Jardín Los Olivos" />
+            </label>
+            <label>
+              Hora
+              <input type="time" {...field('reception_time')} />
+            </label>
+            <label className="span-2">
+              Dirección
+              <input {...field('reception_address')} placeholder="Calle, número, colonia, ciudad" />
+            </label>
+            <label className="span-2">
+              Link de Google Maps (opcional)
+              <input type="url" {...field('reception_map_url')} placeholder="Si no lo pones, buscamos la dirección" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Itinerario (opcional)</legend>
+          {f.itinerary.map((it, i) => (
+            <div key={i} className="pair-row">
+              <input
+                type="time"
+                value={it.time}
+                onChange={(e) =>
+                  set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)) })
+                }
+                aria-label={`Hora ${i + 1}`}
+                required
+              />
+              <input
+                value={it.label}
+                onChange={(e) =>
+                  set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })
+                }
+                placeholder="Cena, primer baile, fiesta..."
+                aria-label={`Momento ${i + 1}`}
+                required
+              />
               <button
                 type="button"
-                className="secondary btn-icon"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
+                className="icon-btn"
+                aria-label={`Quitar momento ${i + 1}`}
+                onClick={() => set({ itinerary: f.itinerary.filter((_, j) => j !== i) })}
               >
-                <ImagePlus size={16} /> {uploading ? 'Subiendo...' : cover ? 'Cambiar foto' : 'Subir foto'}
+                <X size={18} />
               </button>
-              {cover && (
+            </div>
+          ))}
+          <button
+            type="button"
+            className="link add-row"
+            onClick={() => set({ itinerary: [...f.itinerary, { time: '', label: '' }] })}
+          >
+            + Agregar momento
+          </button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Detalles</legend>
+          <div className="form-grid">
+            <label>
+              Código de vestimenta
+              <input {...field('dress_code')} placeholder="Formal, sin blanco" />
+            </label>
+            <label>
+              Confirmar antes del
+              <input type="date" {...field('rsvp_deadline')} max={wedding.event_date ?? undefined} />
+            </label>
+            <label>
+              Hashtag (opcional)
+              <input {...field('hashtag')} placeholder="#AnaYLuis2027" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Mesa de regalos (opcional)</legend>
+          <label>
+            Nota
+            <textarea
+              {...field('gifts_note')}
+              rows={2}
+              placeholder="Lluvia de sobres, o los datos para una transferencia"
+            />
+          </label>
+          {f.gifts.map((g, i) => (
+            <div key={i} className="pair-row gift-row">
+              <input
+                value={g.label}
+                onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
+                placeholder="Liverpool"
+                aria-label={`Tienda ${i + 1}`}
+                required
+              />
+              <input
+                type="url"
+                value={g.url}
+                onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })}
+                placeholder="https://... (link a su mesa)"
+                aria-label={`Link de la mesa ${i + 1}`}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`Quitar mesa ${i + 1}`}
+                onClick={() => set({ gifts: f.gifts.filter((_, j) => j !== i) })}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="link add-row"
+            onClick={() => set({ gifts: [...f.gifts, { label: '', url: '' }] })}
+          >
+            + Agregar mesa de regalos
+          </button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Galería (opcional) {locked('gallery') && <PremiumBadge />}</legend>
+          <p className="field-hint">
+            Hasta {MAX_GALLERY} fotos de su sesión o de ustedes. Se reducen solas para que carguen rápido.
+          </p>
+          {f.gallery.length > 0 && (
+            <div className="gallery-editor">
+              {f.gallery.map((path, i) => (
+                <figure key={path}>
+                  <img src={coverUrl(path) ?? undefined} alt={`Foto ${i + 1} de la galería`} />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Quitar foto ${i + 1}`}
+                    onClick={() => set({ gallery: f.gallery.filter((p) => p !== path) })}
+                  >
+                    <X size={16} />
+                  </button>
+                </figure>
+              ))}
+            </div>
+          )}
+          {f.gallery.length < MAX_GALLERY && (
+            <button
+              type="button"
+              className="secondary btn-icon"
+              onClick={() => galleryRef.current?.click()}
+              disabled={uploadingGallery}
+            >
+              <ImagePlus size={16} /> {uploadingGallery ? 'Subiendo...' : 'Agregar fotos'}
+            </button>
+          )}
+          <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={pickGallery} />
+        </fieldset>
+
+        <fieldset>
+          <legend>Orden de las secciones</legend>
+          <p className="field-hint">Las que no tienen datos no aparecen en la invitación.</p>
+          <ol className="section-order">
+            {f.design.order.map((id, i) => (
+              <li key={id}>
+                <span>
+                  {sectionNames[id]} {!hasContent[id] && <small>· sin datos</small>}
+                </span>
                 <button
                   type="button"
                   className="icon-btn"
-                  onClick={() => set({ cover_path: null })}
-                  title="Quitar foto"
+                  onClick={() => move(id, -1)}
+                  disabled={i === 0}
+                  aria-label={`Subir ${sectionNames[id]}`}
                 >
-                  <Trash2 size={18} />
+                  <ArrowUp size={18} />
                 </button>
-              )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => move(id, 1)}
+                  disabled={i === f.design.order.length - 1}
+                  aria-label={`Bajar ${sectionNames[id]}`}
+                >
+                  <ArrowDown size={18} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </fieldset>
+
+        <PremiumDialog
+          open={showPremium}
+          weddingId={wedding.id}
+          returnPath={`/weddings/${wedding.id}/invitados/invitacion`}
+          onClose={closePremium}
+        />
+
+        <div className="editor-foot">
+          {needsPremium && (
+            <div className="premium-note">
+              <p>
+                Usan Premium: {pending.map(featureLabel).join(', ')}. Pruébenlo aquí; para guardarlo, desbloquéenlo con
+                un pago único de {premiumPriceLabel}.
+              </p>
+              <button type="button" className="secondary" onClick={dropPremium}>
+                Quitar lo Premium
+              </button>
+              <button type="button" className="btn-icon" onClick={openPremium}>
+                <Sparkles size={16} /> Desbloquear
+              </button>
             </div>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickCover} />
-          </div>
+          )}
+          {error && <p className="error">{error}</p>}
+          <button type="submit" disabled={saving || uploading || uploadingGallery}>
+            {saving ? 'Guardando...' : 'Guardar invitación'}
+          </button>
         </div>
-      </fieldset>
+      </form>
 
-      <fieldset>
-        <legend>Mensaje</legend>
-        <label>
-          Unas palabras para sus invitados
-          <textarea
-            {...field('message')}
-            rows={4}
-            placeholder="Con la bendición de Dios y de nuestros padres, tenemos el honor de invitarles..."
-          />
-        </label>
-      </fieldset>
-
-      <fieldset>
-        <legend>Ceremonia</legend>
-        <div className="form-grid">
-          <label>
-            Lugar
-            <input {...field('ceremony_name')} placeholder="Parroquia de San José" />
-          </label>
-          <label>
-            Hora
-            <input type="time" {...field('ceremony_time')} />
-          </label>
-          <label className="span-2">
-            Dirección
-            <input {...field('ceremony_address')} placeholder="Calle, número, colonia, ciudad" />
-          </label>
-          <label className="span-2">
-            Link de Google Maps (opcional)
-            <input type="url" {...field('ceremony_map_url')} placeholder="Si no lo pones, buscamos la dirección" />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Recepción</legend>
-        <div className="form-grid">
-          <label>
-            Lugar
-            <input {...field('reception_name')} placeholder="Jardín Los Olivos" />
-          </label>
-          <label>
-            Hora
-            <input type="time" {...field('reception_time')} />
-          </label>
-          <label className="span-2">
-            Dirección
-            <input {...field('reception_address')} placeholder="Calle, número, colonia, ciudad" />
-          </label>
-          <label className="span-2">
-            Link de Google Maps (opcional)
-            <input type="url" {...field('reception_map_url')} placeholder="Si no lo pones, buscamos la dirección" />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Itinerario (opcional)</legend>
-        {f.itinerary.map((it, i) => (
-          <div key={i} className="pair-row">
-            <input
-              type="time"
-              value={it.time}
-              onChange={(e) =>
-                set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)) })
-              }
-              aria-label={`Hora ${i + 1}`}
-              required
-            />
-            <input
-              value={it.label}
-              onChange={(e) =>
-                set({ itinerary: f.itinerary.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })
-              }
-              placeholder="Cena, primer baile, fiesta..."
-              aria-label={`Momento ${i + 1}`}
-              required
-            />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={`Quitar momento ${i + 1}`}
-              onClick={() => set({ itinerary: f.itinerary.filter((_, j) => j !== i) })}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="link add-row"
-          onClick={() => set({ itinerary: [...f.itinerary, { time: '', label: '' }] })}
-        >
-          + Agregar momento
-        </button>
-      </fieldset>
-
-      <fieldset>
-        <legend>Detalles</legend>
-        <div className="form-grid">
-          <label>
-            Código de vestimenta
-            <input {...field('dress_code')} placeholder="Formal, sin blanco" />
-          </label>
-          <label>
-            Confirmar antes del
-            <input type="date" {...field('rsvp_deadline')} max={wedding.event_date ?? undefined} />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Mesa de regalos (opcional)</legend>
-        <label>
-          Nota
-          <textarea
-            {...field('gifts_note')}
-            rows={2}
-            placeholder="Lluvia de sobres, o los datos para una transferencia"
-          />
-        </label>
-        {f.gifts.map((g, i) => (
-          <div key={i} className="pair-row gift-row">
-            <input
-              value={g.label}
-              onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
-              placeholder="Liverpool"
-              aria-label={`Tienda ${i + 1}`}
-              required
-            />
-            <input
-              type="url"
-              value={g.url}
-              onChange={(e) => set({ gifts: f.gifts.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })}
-              placeholder="https://... (link a su mesa)"
-              aria-label={`Link de la mesa ${i + 1}`}
-            />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={`Quitar mesa ${i + 1}`}
-              onClick={() => set({ gifts: f.gifts.filter((_, j) => j !== i) })}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="link add-row"
-          onClick={() => set({ gifts: [...f.gifts, { label: '', url: '' }] })}
-        >
-          + Agregar mesa de regalos
-        </button>
-      </fieldset>
-
-      <div className="editor-foot">
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={saving || uploading}>
-          {saving ? 'Guardando...' : 'Guardar invitación'}
-        </button>
-      </div>
-    </form>
+      <aside className="invitation-live" aria-label="Vista previa">
+        <p className="invitation-live-label">Vista previa</p>
+        <div className="invitation-frame">{preview}</div>
+        <p className="invitation-live-note">Así la verá cada familia en su celular.</p>
+      </aside>
+    </div>
   )
 }

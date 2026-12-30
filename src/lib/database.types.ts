@@ -494,9 +494,12 @@ export type Database = {
           ceremony_name: string | null
           ceremony_time: string | null
           cover_path: string | null
+          design: NonNullable<Json>
           dress_code: string | null
+          gallery: NonNullable<Json>
           gifts: NonNullable<Json>
           gifts_note: string | null
+          hashtag: string | null
           itinerary: NonNullable<Json>
           message: string | null
           reception_address: string | null
@@ -515,9 +518,12 @@ export type Database = {
           ceremony_name?: string | null
           ceremony_time?: string | null
           cover_path?: string | null
+          design?: NonNullable<Json>
           dress_code?: string | null
+          gallery?: NonNullable<Json>
           gifts?: NonNullable<Json>
           gifts_note?: string | null
+          hashtag?: string | null
           itinerary?: NonNullable<Json>
           message?: string | null
           reception_address?: string | null
@@ -535,9 +541,12 @@ export type Database = {
           ceremony_name?: string | null
           ceremony_time?: string | null
           cover_path?: string | null
+          design?: NonNullable<Json>
           dress_code?: string | null
+          gallery?: NonNullable<Json>
           gifts?: NonNullable<Json>
           gifts_note?: string | null
+          hashtag?: string | null
           itinerary?: NonNullable<Json>
           message?: string | null
           reception_address?: string | null
@@ -1494,6 +1503,10 @@ export type Database = {
       has_active_subscription: { Args: { u: string }; Returns: boolean }
       has_couple: { Args: { w: string }; Returns: boolean }
       has_members: { Args: { w: string }; Returns: boolean }
+      invitation_premium_features: {
+        Args: { p_design: Json; p_gallery: Json; p_template: string }
+        Returns: string[]
+      }
       invite_info: {
         Args: { p_token: string }
         Returns: {

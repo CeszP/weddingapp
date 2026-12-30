@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Church, Clock, Gift as GiftIcon, MapPin, PartyPopper, Shirt } from 'lucide-react'
+import { Church, Clock, Gift as GiftIcon, Hash, Images, MapPin, PartyPopper, Shirt } from 'lucide-react'
 import { daysUntil } from '../lib/dates'
-import { asGifts, asItinerary, formatFullDate, formatTime, mapLink } from '../lib/invitation'
+import { asGifts, asItinerary, asPaths, coverUrl, formatFullDate, formatTime, mapLink } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
-import { asTemplate, loadTemplateFonts } from '../lib/templates'
+import { asTemplate, loadFont } from '../lib/templates'
+import { asDesign, designClass, designStyle, effectiveFont, initials } from '../lib/design'
+import type { SectionId } from '../lib/design'
 
 type Props = {
   weddingName: string
@@ -24,13 +26,137 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   const days = eventDate ? daysUntil(eventDate) : null
   const itinerary = asItinerary(d.itinerary).filter((i) => i.label)
   const gifts = asGifts(d.gifts).filter((g) => g.label)
+  const gallery = asPaths(d.gallery)
   const template = asTemplate(d.template)
+  const design = asDesign(d.design)
+  const font = effectiveFont(template, design)
+  const [envelope, setEnvelope] = useState<'closed' | 'opening' | 'open'>(design.envelope ? 'closed' : 'open')
 
-  useEffect(() => loadTemplateFonts(template), [template])
+  useEffect(() => loadFont(font), [font])
+  // En el editor: al prender el sobre se vuelve a cerrar para verlo
+  useEffect(() => setEnvelope(design.envelope ? 'closed' : 'open'), [design.envelope])
+
+  const className = `invitation ${designClass(template, design)}`
+  const style = designStyle(template, design)
+
+  function open() {
+    const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setEnvelope('opening')
+    window.setTimeout(() => setEnvelope('open'), instant ? 0 : 1100)
+  }
+
+  if (envelope !== 'open') {
+    return (
+      <div className={`${className} envelope-screen`} style={style}>
+        <p className="envelope-to">{groupName}</p>
+        <div className={`envelope ${envelope}`} aria-hidden>
+          <span className="envelope-back" />
+          <span className="envelope-letter">{weddingName}</span>
+          <span className="envelope-front" />
+          <span className="envelope-flap" />
+          <span className="envelope-seal">{initials(weddingName)}</span>
+        </div>
+        <button type="button" onClick={open} disabled={envelope === 'opening'}>
+          Abrir invitación
+        </button>
+      </div>
+    )
+  }
+
+  const sections: Record<SectionId, ReactNode> = {
+    ceremony: (d.ceremony_name || d.ceremony_address || d.ceremony_time) && (
+      <Place
+        icon={<Church size={22} />}
+        title="Ceremonia"
+        name={d.ceremony_name ?? null}
+        address={d.ceremony_address ?? null}
+        time={d.ceremony_time ?? null}
+        map={mapLink(d.ceremony_name ?? null, d.ceremony_address ?? null, d.ceremony_map_url ?? null)}
+      />
+    ),
+    reception: (d.reception_name || d.reception_address || d.reception_time) && (
+      <Place
+        icon={<PartyPopper size={22} />}
+        title="Recepción"
+        name={d.reception_name ?? null}
+        address={d.reception_address ?? null}
+        time={d.reception_time ?? null}
+        map={mapLink(d.reception_name ?? null, d.reception_address ?? null, d.reception_map_url ?? null)}
+      />
+    ),
+    itinerary: itinerary.length > 0 && (
+      <section className="invitation-section">
+        <h2>
+          <Clock size={20} /> Itinerario
+        </h2>
+        <ol className="itinerary">
+          {itinerary.map((i, idx) => (
+            <li key={idx}>
+              <span className="itinerary-time">{formatTime(i.time)}</span>
+              <span>{i.label}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    ),
+    dress: d.dress_code && (
+      <section className="invitation-section">
+        <h2>
+          <Shirt size={20} /> Código de vestimenta
+        </h2>
+        <p>{d.dress_code}</p>
+      </section>
+    ),
+    gifts: (gifts.length > 0 || d.gifts_note) && (
+      <section className="invitation-section">
+        <h2>
+          <GiftIcon size={20} /> Mesa de regalos
+        </h2>
+        {d.gifts_note && <p className="invitation-pre">{d.gifts_note}</p>}
+        {gifts.length > 0 && (
+          <div className="gift-links">
+            {gifts.map((g, idx) =>
+              g.url ? (
+                <a key={idx} href={g.url} target="_blank" rel="noreferrer" className="gift-link">
+                  {g.label}
+                </a>
+              ) : (
+                <span key={idx} className="gift-link">
+                  {g.label}
+                </span>
+              ),
+            )}
+          </div>
+        )}
+      </section>
+    ),
+    gallery: gallery.length > 0 && (
+      <section className="invitation-section">
+        <h2>
+          <Images size={20} /> Galería
+        </h2>
+        <div className={`invitation-gallery ${gallery.length === 1 ? 'single' : ''}`}>
+          {gallery.map((path) => (
+            <a key={path} href={coverUrl(path) ?? undefined} target="_blank" rel="noreferrer">
+              <img src={coverUrl(path) ?? undefined} alt="" loading="lazy" />
+            </a>
+          ))}
+        </div>
+      </section>
+    ),
+    hashtag: d.hashtag && (
+      <section className="invitation-section">
+        <h2>
+          <Hash size={20} /> Compartan sus fotos
+        </h2>
+        <p className="invitation-hashtag">{d.hashtag}</p>
+      </section>
+    ),
+  }
 
   return (
-    <article className={`invitation tpl-${template}`}>
-      {/* Portada y nombres juntos: según la plantilla, los nombres van debajo o encima de la foto */}
+    <article className={className} style={style}>
+      {/* Portada y nombres juntos: según la portada, los nombres van debajo o encima de la foto */}
       <div className={`invitation-top ${cover ? '' : 'no-cover'}`}>
         {cover ? (
           <img className="invitation-cover" src={cover} alt="" />
@@ -39,10 +165,15 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
         )}
 
         <header className="invitation-hero">
+          {design.monogram && (
+            <p className="invitation-monogram" aria-hidden>
+              {initials(weddingName)}
+            </p>
+          )}
           <p className="invitation-kicker">Nos casamos</p>
           <h1>{weddingName}</h1>
           {eventDate && <p className="invitation-date">{formatFullDate(eventDate)}</p>}
-          {days !== null && days > 0 && (
+          {design.countdown && days !== null && days > 0 && (
             <p className="invitation-countdown">{days === 1 ? '¡Es mañana!' : `Faltan ${days} días`}</p>
           )}
         </header>
@@ -60,76 +191,7 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
 
       {d.message && <p className="invitation-message">{d.message}</p>}
 
-      {(d.ceremony_name || d.ceremony_address || d.ceremony_time) && (
-        <Place
-          icon={<Church size={22} />}
-          title="Ceremonia"
-          name={d.ceremony_name ?? null}
-          address={d.ceremony_address ?? null}
-          time={d.ceremony_time ?? null}
-          map={mapLink(d.ceremony_name ?? null, d.ceremony_address ?? null, d.ceremony_map_url ?? null)}
-        />
-      )}
-
-      {(d.reception_name || d.reception_address || d.reception_time) && (
-        <Place
-          icon={<PartyPopper size={22} />}
-          title="Recepción"
-          name={d.reception_name ?? null}
-          address={d.reception_address ?? null}
-          time={d.reception_time ?? null}
-          map={mapLink(d.reception_name ?? null, d.reception_address ?? null, d.reception_map_url ?? null)}
-        />
-      )}
-
-      {itinerary.length > 0 && (
-        <section className="invitation-section">
-          <h2>
-            <Clock size={20} /> Itinerario
-          </h2>
-          <ol className="itinerary">
-            {itinerary.map((i, idx) => (
-              <li key={idx}>
-                <span className="itinerary-time">{formatTime(i.time)}</span>
-                <span>{i.label}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {d.dress_code && (
-        <section className="invitation-section">
-          <h2>
-            <Shirt size={20} /> Código de vestimenta
-          </h2>
-          <p>{d.dress_code}</p>
-        </section>
-      )}
-
-      {(gifts.length > 0 || d.gifts_note) && (
-        <section className="invitation-section">
-          <h2>
-            <GiftIcon size={20} /> Mesa de regalos
-          </h2>
-          {d.gifts_note && <p className="invitation-pre">{d.gifts_note}</p>}
-          {gifts.length > 0 && (
-            <div className="gift-links">
-              {gifts.map((g, idx) =>
-                g.url ? (
-                  <a key={idx} href={g.url} target="_blank" rel="noreferrer" className="gift-link">
-                    {g.label}
-                  </a>
-                ) : (
-                  <span key={idx} className="gift-link">
-                    {g.label}
-                  </span>
-                ),
-              )}
-            </div>
-          )}
-        </section>
-      )}
+      {design.order.map((id) => sections[id] && <Fragment key={id}>{sections[id]}</Fragment>)}
 
       {children}
     </article>

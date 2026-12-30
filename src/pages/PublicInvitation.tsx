@@ -8,6 +8,7 @@ import { coverUrl } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
 import InvitationView from '../components/InvitationView'
 import { asTemplate } from '../lib/templates'
+import { asDesign, designClass, designStyle } from '../lib/design'
 
 type Invitation = {
   wedding: { id: string; name: string; event_date: string | null }
@@ -138,9 +139,11 @@ export default function PublicInvitation() {
   }
 
   const status = inv.group.rsvp_status
+  const template = asTemplate(inv.details?.template)
+  const design = asDesign(inv.details?.design)
 
   return (
-    <div className={`invitation-page tpl-${asTemplate(inv.details?.template)}`}>
+    <div className={`invitation-page ${designClass(template, design)}`} style={designStyle(template, design)}>
       <InvitationView
         weddingName={inv.wedding.name}
         eventDate={inv.wedding.event_date}

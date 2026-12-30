@@ -80,7 +80,8 @@ export async function loadSubscription(userId: string): Promise<Subscription | n
 }
 
 export function billingErrorMessage(message: string) {
-  if (message.includes('premium_required')) return `Esa plantilla es Premium (${premiumPriceLabel}, pago único).`
+  if (message.includes('premium_required'))
+    return `Esa opción de la invitación es Premium (${premiumPriceLabel}, pago único).`
   if (message.includes('subscription_required'))
     return `Tu plan gratis incluye ${FREE_CLIENT_WEDDINGS} boda de cliente. Suscríbete (${plannerPriceLabel}) para agregar más.`
   if (message.includes('past_event_date')) return 'La fecha de la boda no puede ser anterior a hoy.'

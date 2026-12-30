@@ -15,6 +15,12 @@ export function asGifts(value: unknown): Gift[] {
   return Array.isArray(value) ? (value as Gift[]) : []
 }
 
+export function asPaths(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
+export const MAX_GALLERY = 12
+
 export function asItinerary(value: unknown): ItineraryItem[] {
   return Array.isArray(value) ? (value as ItineraryItem[]) : []
 }
