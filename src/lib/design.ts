@@ -114,7 +114,7 @@ export const effectiveFont = (template: TemplateId, d: Design) => d.font ?? getT
 export const effectiveCover = (template: TemplateId, d: Design) => d.cover ?? getTemplate(template).cover
 
 // ===== Premium =====
-// Misma regla que invitation_premium_features en la base (0038_ornaments.sql).
+// Misma regla que invitation_premium_features en la base (0039_more_ornaments.sql).
 export function premiumFeatures(template: TemplateId, design: Design, gallery: string[]): string[] {
   const row = designRow(template, design)
   const out: string[] = []

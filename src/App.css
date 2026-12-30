@@ -6613,9 +6613,9 @@ button.package-item:hover {
   object-fit: contain;
 }
 
-.cover-full .mono-circle,
-.cover-full .mono-line,
-.cover-full .mono-wreath {
+.cover-full .invitation-hero .mono-circle,
+.cover-full .invitation-hero .mono-line,
+.cover-full .invitation-hero .mono-wreath {
   color: var(--text-h);
   border-color: currentColor;
 }
@@ -7789,4 +7789,9 @@ button.package-item:hover {
 .chip-row .choice .badge-premium,
 .ornament-grid .choice .badge-premium {
   align-self: center;
+}
+
+/* Con foto completa el monograma queda entre la foto y el saludo */
+.cover-full .invitation-top + .invitation-monogram {
+  margin: 0 auto -10px;
 }

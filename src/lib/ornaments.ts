@@ -1,6 +1,18 @@
 // Adornos para el separador entre secciones (Premium). Cada uno es una silueta SVG que se usa como
 // máscara, así toma el color de la paleta de la invitación.
-export type OrnamentId = 'hojas' | 'olivo' | 'flor' | 'corazon' | 'anillos' | 'lazo' | 'estrellas' | 'rombo' | 'olas'
+export type OrnamentId =
+  | 'hojas'
+  | 'olivo'
+  | 'flor'
+  | 'corazon'
+  | 'anillos'
+  | 'lazo'
+  | 'estrellas'
+  | 'rombo'
+  | 'olas'
+  | 'palomas'
+  | 'campanas'
+  | 'cempasuchil'
 
 const lines = (gap: number) => `<path d='M4 12h${gap}M${120 - 4 - gap} 12h${gap}' stroke='black' stroke-width='1.2'/>`
 
@@ -15,6 +27,28 @@ function star(cx: number, cy: number, outer: number, inner: number) {
 
 const leaf = (x: number, y: number, rot: number, rx = 6, ry = 2.5) =>
   `<ellipse cx='${x}' cy='${y}' rx='${rx}' ry='${ry}' transform='rotate(${rot} ${x} ${y})'/>`
+
+// Paloma volando hacia la derecha; la otra es su reflejo
+const dove =
+  `<path d='M43 15l5-2c2-1 5-1 7-.5l2-2c1-1 3-.7 3.5.3l2 .4-1.9.7c-.6 2.1-2.6 4.1-6.6 4.6-3 .5-6 0-8-1z'/>` +
+  `<path d='M50 12.8c0-3.8 2-7.8 6-9.3-1 3-1.5 6-2.5 9z'/>`
+
+// Campana con badajo, centrada en el origen
+const bell = `<path d='M-5 4c0-5 1-10 5-10s5 5 5 10l1.5 2h-13z'/><circle cx='0' cy='8' r='1.5'/>`
+
+// Cempasúchil: dos coronas de pétalos separados y un botón al centro
+const marigold = (cx: number, cy: number) =>
+  Array.from({ length: 14 }, (_, k) => {
+    const deg = (k * 360) / 14
+    const a = (deg * Math.PI) / 180
+    return leaf(+(cx + 7 * Math.cos(a)).toFixed(2), +(cy + 7 * Math.sin(a)).toFixed(2), deg, 3.2, 1.5)
+  }).join('') +
+  Array.from({ length: 9 }, (_, k) => {
+    const deg = (k * 360) / 9 + 20
+    const a = (deg * Math.PI) / 180
+    return leaf(+(cx + 3.8 * Math.cos(a)).toFixed(2), +(cy + 3.8 * Math.sin(a)).toFixed(2), deg, 2.2, 1.1)
+  }).join('') +
+  `<circle cx='${cx}' cy='${cy}' r='1.5'/>`
 
 const shapes: Record<OrnamentId, string> = {
   hojas:
@@ -54,6 +88,15 @@ const shapes: Record<OrnamentId, string> = {
   rombo:
     `<path d='M2 8h42M76 8h42M10 12h34M76 12h34M60 2l8 8-8 8-8-8z' stroke='black' fill='none'/>` +
     `<path d='M60 6l4 4-4 4-4-4z'/>`,
+  palomas:
+    lines(26) +
+    `<g transform='translate(-22 -3.6) scale(1.3)'>${dove}</g>` +
+    `<g transform='translate(142 -3.6) scale(-1.3 1.3)'>${dove}</g>`,
+  campanas:
+    lines(36) +
+    `<g transform='translate(54.5 12) rotate(-16)'>${bell}</g><g transform='translate(65.5 12) rotate(16)'>${bell}</g>` +
+    `<path d='M60 3.5c-2-2.5-5-2.5-4.5-.5.5 1.5 3 1 4.5.5zm0 0c2-2.5 5-2.5 4.5-.5-.5 1.5-3 1-4.5.5z'/>`,
+  cempasuchil: lines(34) + leaf(44, 13, 20, 5, 2.2) + leaf(76, 13, -20, 5, 2.2) + marigold(60, 12),
   olas: `<path d='M4 12c7-6 14-6 21 0s14 6 21 0 14-6 21 0 14 6 21 0 14-6 21 0' stroke='black' stroke-width='1.6' fill='none'/>`,
 }
 
@@ -67,6 +110,9 @@ export const ornaments: { id: OrnamentId; name: string }[] = [
   { id: 'estrellas', name: 'Estrellas' },
   { id: 'rombo', name: 'Rombo' },
   { id: 'olas', name: 'Olas' },
+  { id: 'palomas', name: 'Palomas' },
+  { id: 'campanas', name: 'Campanas' },
+  { id: 'cempasuchil', name: 'Cempasúchil' },
 ]
 
 export const isOrnament = (v: unknown): v is OrnamentId => ornaments.some((o) => o.id === v)

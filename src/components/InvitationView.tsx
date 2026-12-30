@@ -5,7 +5,7 @@ import { daysUntil } from '../lib/dates'
 import { asGifts, asItinerary, asPaths, coverUrl, formatFullDate, formatTime, mapLink } from '../lib/invitation'
 import type { InvitationDetails } from '../lib/invitation'
 import { asTemplate, loadFont } from '../lib/templates'
-import { asDesign, designClass, designStyle, effectiveFont, initials } from '../lib/design'
+import { asDesign, designClass, designStyle, effectiveCover, effectiveFont, initials } from '../lib/design'
 import type { MonogramId, SectionId } from '../lib/design'
 import Envelope from './Envelope'
 
@@ -39,6 +39,8 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
   useEffect(() => setEnvelope(design.envelope ? 'closed' : 'open'), [design.envelope])
 
   const className = `invitation ${designClass(template, design)}`
+  const fullCover = effectiveCover(template, design) === 'full'
+  const monogram = <Monogram style={design.monogram} image={design.monogramImage} text={initials(weddingName)} />
   const style = designStyle(template, design)
 
   if (envelope === 'closed') {
@@ -157,7 +159,7 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
         )}
 
         <header className="invitation-hero">
-          <Monogram style={design.monogram} image={design.monogramImage} text={initials(weddingName)} />
+          {!fullCover && monogram}
           <p className="invitation-kicker">Nos casamos</p>
           <h1>{weddingName}</h1>
           {eventDate && <p className="invitation-date">{formatFullDate(eventDate)}</p>}
@@ -166,6 +168,8 @@ export default function InvitationView({ weddingName, eventDate, details, cover,
           )}
         </header>
       </div>
+      {/* Con foto completa el monograma va abajo de la foto para no taparla */}
+      {fullCover && monogram}
       <div className="invitation-ornament" aria-hidden />
 
       <section className="invitation-for">
